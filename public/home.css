@@ -1,0 +1,83 @@
+/* Start screen */
+.landing main{min-height:calc(100svh - 62px);display:flex;flex-direction:column;padding-block:0}
+.hero{flex:1;display:grid;grid-template-columns:minmax(0, .84fr) minmax(0,1.16fr);align-items:center;gap:4vw;padding:clamp(32px,5.6vh,88px) 0}
+.eyebrow{font:12px/1.5 var(--mono);letter-spacing:.06em;color:var(--v)}
+.eyebrow{display:flex;align-items:center;gap:11px;letter-spacing:.12em;font-weight:600}
+.eyebrow:before{content:"";width:24px;height:2px;background:var(--wire)}
+.hero h1{font-size:clamp(44px,4.95vw,92px);letter-spacing:-.057em;line-height:1.05;margin:20px 0;font-weight:600}
+.hero p{max-width:48ch;color:var(--sub);font-size:clamp(16px,1.17vw,20px);line-height:1.65}
+.chatStart{margin-top:27px}
+.chatStart button{padding:11px 18px;font-size:15px}
+
+.examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:15px 0 clamp(26px,4vh,55px)}
+.tile{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;padding:20px;white-space:normal;background:var(--panel);gap:0;border-radius:7px}
+.tile .row,.tile p{color:var(--sub)}
+.tile:hover{background:#161f2c;border-color:#486993}
+.tile .row>.icon:first-child{color:var(--v)}
+.tile h3{margin:18px 0 5px;font-size:17px;letter-spacing:-.02em}
+.tile p{font-size:14px;line-height:1.55;font-weight:400;max-width:54ch}
+.landing footer{border-top:1px solid var(--edge);padding:14px 0;margin:0;font-size:13px;color:var(--sub)}
+@media(max-height:820px) and (min-width:951px){
+ .hero{padding:26px 0}.hero h1{font-size:min(4.8vw,65px);margin:16px 0}
+ .chatStart{margin-top:22px}.tile{padding:16px 18px}.tile h3{margin-top:12px}
+ .examples{margin-bottom:24px}
+}
+@media(max-width:950px){
+ .hero{grid-template-columns:1fr;padding:28px 0;gap:26px}
+ .hero h1{font-size:clamp(38px,6.5vw,56px);margin:14px 0}
+ .hero p{max-width:65ch}
+ .examples{gap:10px}.tile{padding:14px}.tile h3{font-size:16px}
+}
+@media(max-width:680px){
+ .examples{grid-template-columns:1fr}.tile h3{margin-top:9px}
+
+ .chatStart button{font-size:14px;padding:10px 13px}
+ .landing h2{font-size:17px}.landing .link{font-size:13px}.hero h1{font-size:clamp(38px,10vw,51px)}
+}
+.back{display:inline-block;text-decoration:none;color:var(--v);font-size:14px;margin-bottom:24px}
+.review h1{margin-bottom:7px}
+main.review{max-width:1000px;margin:0 auto;padding-top:22px}
+.review .back{margin-bottom:14px}
+.promptCard{margin-top:24px;padding:22px 28px}
+#designText{margin:12px 0 6px;resize:vertical;line-height:1.65;min-height:280px;height:clamp(338px,43vh,470px);padding:18px 22px}
+#feedback{font-size:14px;margin:4px 0 20px}
+.promptCard summary{color:var(--v);cursor:pointer;font-size:14px}
+.promptCard details{flex:1;min-width:150px}
+.promptCard .quote{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;padding:10px 12px 0 0}
+.promptCard button:disabled{opacity:.5;cursor:default}
+@media(max-width:700px){.promptCard{padding:15px}#designText{padding:13px;height:46vh}.promptCard .primary{width:100%}}
+
+.chatPage{height:100dvh;display:flex;flex-direction:column}
+.chatPage main{width:min(100%,1040px);margin:0 auto}
+
+.chatPage main{display:flex;flex-direction:column;min-height:0;flex:1;padding-block:18px}
+.threadTitle .back{margin-bottom:6px}.threadTitle h1{font-size:29px}
+#dialogue{flex:1;min-height:0;overflow:auto;padding:22px 12px 22px 0;scrollbar-width:thin}
+#dialogue article{display:flex;gap:16px;margin:12px 0 27px;align-items:start}
+#dialogue .mark{flex-shrink:0}
+#dialogue p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:var(--sub);margin-top:6px;max-width:680px}
+#dialogue b{color:var(--v)}
+#dialogue .mine{justify-content:flex-end}
+#dialogue .mine p{margin:0;padding:14px 20px;border-radius:6px;max-width:82%;color:var(--ink)}
+.chatDock #write{border-radius:6px;padding:14px 20px;margin:14px 0}
+.chatDock textarea{resize:none;padding:4px;margin:0;background:none}
+.chatDock .primary{flex-shrink:0}
+@media(max-width:620px){.chatPage header{flex-wrap:nowrap}.chatPage .brand{font-size:16px}.chatPage .plain{padding:0}.chatDock .sub span:last-child,.threadTitle .sub{display:none}.chatPage main{padding-block:12px}#dialogue article{gap:10px;font-size:15px}.chatDock #write{padding:10px 14px}#actions{gap:3px}#actions small{font-size:12px}}
+.eqSide{display:grid;gap:19px;align-self:start}.eqSide b{font-size:15px}.eqBrief{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--sub);line-height:1.75;margin-top:16px}.eqDiagram{margin:20px 0;overflow:auto;border-radius:6px;padding:12px}.eqDiagram svg{width:100%;min-width:600px;font-size:15px;fill:var(--ink);text-anchor:middle}.chatPage #message{max-height:23vh;field-sizing:content;min-height:55px}
+#dialogue .mine p{background:var(--raised);border:1px solid var(--edge)}.promptCard #designText{font-family:var(--mono);font-size:14px}.eqDiagram{background-color:var(--bg)}.chatPage .mark{border:1px solid var(--edge);border-radius:5px}.chatPage #actions{flex-wrap:wrap}
+
+.chipFlow{position:relative;min-width:0}
+.chipFlow>svg{display:block;width:100%;max-height:51vh}
+.chipFlow .flowToggle{position:absolute;right:4px;bottom:4px;width:34px;height:34px;padding:0;color:var(--sub);background:var(--panel)}
+.chipFlow .flowToggle:hover{color:var(--ink)}
+.chipFlow :is(.beam,.trail,.tip){animation:currentFlow var(--speed) linear var(--offset) infinite}
+.chipFlow .trail{stroke-width:8;opacity:.22;stroke-dasharray:16 84}
+.chipFlow .beam{stroke-width:3;stroke-dasharray:11 89}
+.chipFlow .tip{stroke:#f2faff;stroke-width:3.5;stroke-dasharray:2 98}
+.chipFlow.still :is(.beam,.trail,.tip){animation-play-state:paused}
+@keyframes currentFlow{from{stroke-dashoffset:0}to{stroke-dashoffset:-100}}
+@media(max-width:950px){.chipFlow>svg{max-height:370px}}
+[data-theme="light"] .chipFlow #ambient stop:first-child{stop-color:#92b1ec}
+[data-theme="light"] .chipFlow #ambient stop:last-child{stop-color:#f4f7fb}
+[data-theme="light"] .chipFlow .beam{stroke:#2765ee}
+[data-theme="light"] .chipFlow g[stroke="#c080ff"] .beam,[data-theme="light"] .chipFlow g[stroke="#b798ff"] .beam{stroke:#7737dd}
