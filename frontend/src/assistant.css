@@ -1,120 +1,303 @@
+﻿.chatPage #topbar {
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding-inline: 22px;
+}
+.chatPage #topbar nav {
+  flex-wrap: wrap;
+  overflow: visible;
+}
 .eaShell {
-  display: grid;
-  grid-template-columns: 260px 1fr 320px;
-  gap: 16px;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 16px;
-  min-height: calc(100vh - 70px);
-}
-
-.eaSidebar,
-.eaContext {
-  background: var(--card, #141821);
-  border: 1px solid var(--line, #262c3a);
-  border-radius: 10px;
-  padding: 14px;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  align-self: start;
-}
-
-.eaMain {
-  background: var(--card, #141821);
-  border: 1px solid var(--line, #262c3a);
-  border-radius: 10px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 560px;
-}
-
-.eaStageList {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.eaStageBtn {
-  width: 100%;
-  text-align: left;
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--line, #262c3a);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.9rem;
-}
-
-.eaStageBtn.active {
-  border-color: var(--accent, #4f8cff);
-  background: rgba(79, 140, 255, 0.08);
-}
-
-.eaMessages {
   flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.eaSidebar {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  width: clamp(250px, 21vw, 320px);
+  flex: none;
+  background: var(--panel);
+  border-right: 1px solid var(--edge);
+  padding: 14px 10px;
+  gap: 3px;
+}
+.eaSidebar button,
+.eaTitle button {
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 450;
+  min-height: 40px;
+}
+.eaSidebar button:not(.circle) {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 9px 12px;
+}
+.eaSidebar .row button:first-child {
+  flex: 1;
+}
+.eaSidebar button:hover,
+.eaTitle button:hover,
+.eaSidebar button[aria-current="true"] {
+  background: var(--raised);
+}
+.eaSidebar h2 {
+  font-size: 13px;
+  color: var(--sub);
+  padding: 28px 12px 7px;
+  letter-spacing: 0;
+}
+.eaHistory {
   overflow-y: auto;
-  max-height: 62vh;
-  padding-right: 4px;
+  scrollbar-width: thin;
 }
-
-.eaMsg {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--line, #262c3a);
-  font-size: 0.94rem;
-  line-height: 1.45;
+.eaHistory button {
+  width: 100%;
 }
-
-.eaMsg.user {
-  align-self: flex-end;
-  max-width: 82%;
-  background: rgba(79, 140, 255, 0.12);
-  border-color: rgba(79, 140, 255, 0.35);
+.eaHistory span,
+.eaTitle span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-
-.eaMsg.assistant {
-  align-self: flex-start;
-  max-width: 92%;
+.eaHistory small {
+  display: block;
+  padding: 7px 12px;
 }
-
-.eaCard {
-  border: 1px solid var(--line, #262c3a);
-  border-radius: 8px;
-  padding: 12px;
-  background: rgba(255, 255, 255, 0.02);
+.chatPage main.eaMain {
+  padding: 0;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+}
+.eaTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px;
+  min-height: 60px;
+  font-weight: 600;
+  font-size: 16px;
+}
+.eaScroll {
+  display: flex;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+.eaThread,
+.eaDock {
+  width: calc(100% - 36px);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.eaThread {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 24px;
+  padding: 16px 0 30px;
+  height: fit-content;
+  min-height: 100%;
+  font-size: 16px;
+  line-height: 1.65;
 }
-
+.eaWelcome {
+  margin: auto;
+  text-align: center;
+}
+.eaWelcome svg {
+  color: var(--v);
+}
+.eaWelcome h1 {
+  font-size: clamp(24px, 2.4vw, 34px);
+  margin: 14px 0 8px;
+}
+.eaWelcome p,
+.eaReview p {
+  color: var(--sub);
+}
+.eaMessage {
+  white-space: pre-wrap;
+}
+.eaMessage.user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 10px 18px;
+  border-radius: 21px;
+  background: var(--raised);
+}
+.eaReview {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+}
+.eaDock {
+  padding: 8px 0 12px;
+  text-align: center;
+}
+.eaDock small {
+  display: block;
+  font-size: 12px;
+  margin-top: 9px;
+}
+.chatPage [role="alert"] {
+  color: var(--red);
+  margin: 10px 0;
+}
 .eaComposer {
   display: flex;
-  gap: 8px;
-  border-top: 1px solid var(--line, #262c3a);
-  padding-top: 12px;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px 14px 12px 22px;
+  border-radius: 30px;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  box-shadow: 0 4px 24px #0001;
 }
-
-.eaComposer textarea {
+.eaComposer:focus-within {
+  border-color: var(--hover);
+}
+.eaComposer #message {
+  background: none;
+  outline: 0;
+  border: 0;
+  resize: none;
+  padding: 7px 0;
+  min-width: 0;
   flex: 1;
-  min-height: 52px;
-  resize: vertical;
+  font-size: 16px;
+  color: var(--ink);
 }
-
-@media (max-width: 1080px) {
-  .eaShell {
-    grid-template-columns: 1fr;
+.eaComposer button.circle {
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+}
+.eaShade {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .chatPage #topbar {
+    padding: 10px 16px 0;
   }
+  .chatPage #topbar nav {
+    width: 100%;
+    order: 3;
+    justify-content: center;
+  }
+  .chatPage #topbar nav button {
+    height: auto;
+  }
+}
+@media (max-width: 760px) {
+  .eaSidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 2;
+    width: min(300px, 85vw);
+  }
+  .eaShade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: #0007;
+    border: 0;
+  }
+  .chatPage #topbar nav button {
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .chatPage #topbar nav svg {
+    display: none;
+  }
+  .eaTitle {
+    padding: 6px 14px;
+  }
+}
+@media (max-width: 500px) {
+  .chatPage #topbar nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+  }
+  .chatPage #topbar nav button {
+    min-height: 35px;
+    padding: 0;
+  }
+}
+.eaReview details {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.eaReview summary {
+  cursor: pointer;
+  color: var(--v);
+}
+.eaReview details p,
+.eaReview table {
+  margin-block: 10px;
+  font-size: 14px;
+}
+.eaReview pre {
+  overflow: auto;
+  font-size: 13px;
+}
+.eaReview {
+  grid-template-columns: minmax(0, 1fr);
+}
+.eaReview table {
+  width: 100%;
+  table-layout: fixed;
+}
+.eaReview td,
+.eaReview th {
+  white-space: normal;
+  padding: 6px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.eaLimits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.eaLimits label {
+  flex: 1 1 140px;
+}
+.eaLimits input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.eaReview button {
+  white-space: normal;
+  max-width: 100%;
+}
+.eaBest {
+  width: 100%;
+  padding: 12px 16px;
+  border-left: 3px solid var(--wire);
+  border-radius: 4px 12px 12px 4px;
+  background: var(--panel);
+  font-size: 14px;
+}
+.eaBest small {
+  color: var(--v);
+  font-weight: 600;
+}
+.eaBest h3 {
+  font-size: 17px;
+  margin: 2px 0;
 }

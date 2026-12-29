@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 from app.schemas.architecture import ArchitectureAlternative
@@ -52,7 +53,7 @@ def select_topology(reqs: RequirementsAnalysisResult) -> TopologySelection:
             ],
         )
 
-    if "op-amp" in ctype or "ota" in ctype:
+    if re.search(r"\b(?:op[- \u2010-\u2015]?amp|operational amplifier|ota)\b", ctype):
         return TopologySelection(
             recommended_topology="Two-stage Miller-compensated differential OTA",
             rationale=(

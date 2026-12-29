@@ -94,3 +94,80 @@ def test_new_design_kb_discovery_and_parameter_update(client: TestClient) -> Non
     assert r_ip.status_code == 200
     assert r_ip.json()["intent"] == "ip_reuse_query"
     assert len(r_ip.json()["ip_decision"]["matches"]) >= 1
+
+def test_follow_up_completes_brief(client: TestClient) -> None:
+    project = client.post("/api/projects", json={"name": "Chat"}).json()
+    design = client.post(
+        f"/api/projects/{project['id']}/designs",
+        json={"design_name": "Amplifier", "circuit_type": "analog"},
+    ).json()
+
+    def send(message: str) -> dict:
+        response = client.post(
+            "/api/chat",
+            json={"design_id": design["id"], "message": message, "use_llm": False},
+        )
+        assert response.status_code == 200
+        return response.json()["extracted_requirements"]
+
+    assert send("Design an op-amp with 1.8 V supply")["missing_parameters"]
+    complete = send("Load 2 pF, power 1 mW, TT and SS corners")
+    assert complete["circuit_type"] == "Op-Amp"
+    assert complete["missing_parameters"] == []
+    updated = send("Change supply voltage to 1.2 V")
+    assert updated["supply_voltage"] == "1.2 V"
+    assert updated["missing_parameters"] == []
+
+def test_chat_studio_requires_all_checks_and_rechecks_edits(client: TestClient) -> None:
+    project = client.post("/api/projects", json={"name": "Review"}).json()
+    design = client.post(
+        f"/api/projects/{project['id']}/designs",
+        json={"design_name": "Amp", "circuit_type": "analog"},
+    ).json()
+    url = f"/api/designs/{design['id']}"
+
+    def send(text: str):
+        return client.post("/api/chat", json={
+            "message": text, "design_id": design["id"], "use_llm": False,
+        }).json()
+
+    def review():
+        return client.get(url + "/chat-review").json()
+
+    result = send("Op-amp in sky130 with VDD 1.8 V, load 2 pF, power 1 mW, PVT corners")
+    assert "IC01" in [m["design_id"] for m in result["ip_decision"]["matches"]]
+    assert review()["complete"]
+    assert not review()["compatible"]
+    assert not review()["ready"]
+    limits = {"name": "sky130", "nominal_vdd_v": 1.8, "io_vdd_v": 3.3}
+    assert client.post(url + "/chat-pdk", json={**limits, "nominal_vdd_v": 1.2}).status_code == 422
+    assert client.post(url + "/chat-pdk", json=limits).status_code == 200
+    assert review()["compatible"]
+    assert client.post(url + "/requirements/approve").status_code == 200
+    assert not review()["ready"]
+    assert client.post(url + "/architecture/generate", json={"use_llm": False}).status_code == 200
+    assert not review()["ready"]
+    assert client.post(url + "/architecture/approve").status_code == 200
+    assert review()["ready"]
+    send("Change supply voltage to 1.2 V")
+    assert not review()["ready"]
+    assert review()["arch"] is None
+
+
+def test_explicit_reference_ranks_first(client: TestClient) -> None:
+    response = client.post(
+        "/api/chat",
+        json={"message": "Compare op-amp and current mirror, test IC05-01", "use_llm": False},
+    )
+    matches = response.json()["ip_decision"]["matches"]
+    assert matches[0]["design_id"] == "IC05"
+    assert any(match["design_id"] == "IC01" for match in matches)
+
+
+def test_mirror_load_does_not_match_standalone_mirror(client: TestClient) -> None:
+    response = client.post("/api/chat", json={
+        "message": "Two-stage CMOS op\u2011amp with PMOS mirror load, IC01-01",
+        "use_llm": False,
+    })
+    matches = response.json()["ip_decision"]["matches"]
+    assert [m["design_id"] for m in matches] == ["IC01"]

@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -26,6 +27,10 @@ def get_ip_asset(design_id: str) -> Optional[EnrichedIPAsset]:
     return None
 
 
+def _normalize_type(value: str) -> str:
+    return re.sub(r"\b(?:op[- \u2010-\u2015]?amp|operational amplifier)\b", "op-amp", value.lower())
+
+
 def search_knowledge_base(
     db: Session,
     reqs: Optional[RequirementsAnalysisResult] = None,
@@ -36,7 +41,9 @@ def search_knowledge_base(
     candidates = db.query(Design).all()
     matches: list[KnowledgeBaseMatch] = []
 
-    target_ctype = (reqs.circuit_type or "").lower() if reqs else query_text.lower()
+    target_ctype = _normalize_type((reqs.circuit_type or "") if reqs else query_text)
+    # A named sub-block (e.g. a mirror load) is not the requested circuit.
+    allow_keyword_search = not reqs or not target_ctype or target_ctype == "analog"
     target_pdk = (reqs.pdk_name or "").lower() if reqs else ""
     target_vdd = (reqs.supply_voltage or "").lower() if reqs else ""
 
@@ -44,7 +51,7 @@ def search_knowledge_base(
         if exclude_design_id and d.id == exclude_design_id:
             continue
 
-        d_ctype = (d.circuit_type or "").lower()
+        d_ctype = _normalize_type(d.circuit_type or "")
         d_name = (d.design_name or "").lower()
         d_reqs = d.requirements_json or {}
         d_pdk = str(d_reqs.get("pdk_name") or "").lower()
@@ -57,7 +64,7 @@ def search_knowledge_base(
 
         if target_ctype and (target_ctype in d_ctype or d_ctype in target_ctype or target_ctype in d_name):
             score += 0.5
-        elif any(tok in d_ctype or tok in d_name for tok in ("amp", "ota", "ctle", "ldo", "bandgap") if tok in query_text.lower()):
+        elif allow_keyword_search and any(tok in d_ctype or tok in d_name for tok in ("amp", "ota", "ctle", "ldo", "bandgap") if tok in query_text.lower()):
             score += 0.4
 
         if score == 0.0:
@@ -110,12 +117,15 @@ def search_knowledge_base(
             )
         )
 
+    referenced_ids = set(re.findall(r"\bIC\d+\b", query_text.upper()))
     for ref in _load_reference_kb():
         r_ctype = ref["circuit_type"].lower()
         r_name = ref["design_name"].lower()
-        if target_ctype and (target_ctype in r_ctype or r_ctype in target_ctype or target_ctype in r_name):
+        if ref["design_id"] in referenced_ids:
+            score = 1.0
+        elif target_ctype and (target_ctype in r_ctype or r_ctype in target_ctype or target_ctype in r_name):
             score = 0.65
-        elif any(tok in r_ctype or tok in r_name for tok in ("amp", "op-amp", "ctle", "comparator", "oscillator", "mirror") if tok in query_text.lower()):
+        elif allow_keyword_search and any(tok in r_ctype or tok in r_name for tok in ("amp", "op-amp", "ctle", "comparator", "oscillator", "mirror") if tok in query_text.lower()):
             score = 0.55
         else:
             continue

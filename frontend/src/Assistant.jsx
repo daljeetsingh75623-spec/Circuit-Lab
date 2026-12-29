@@ -1,481 +1,565 @@
-import { useState, useEffect } from "react";
-import { Header } from "./ui";
-import "./assistant.css";
+import { useEffect, useRef, useState } from "react";
+import { Button, Header, Icon, Modal } from "./ui";
 import {
   listProjects,
   createProject,
   listProjectDesigns,
   createDesign,
+  reviewDesign,
+  checkPdk,
   analyzeRequirements,
-  getRequirements,
-  approveRequirements,
-  searchKnowledgeBase,
-  getKnowledgeBaseAsset,
   generateArchitecture,
-  getArchitecture,
   approveArchitecture,
+  approveRequirements,
   sendChatMessage,
 } from "./api";
+import { compose, ctleExample, seed } from "./design";
+import { localRequirements, openStudio } from "./chatDesign";
+import { Matches, DesignReview } from "./DesignReview";
+import { localMatches } from "./circuitMatches";
+import "./assistant.css";
 
-const STAGES = [
-  { id: 1, key: "requirements", label: "1. Requirements" },
-  { id: 2, key: "research", label: "2. Research & IP" },
-  { id: 3, key: "pdk", label: "3. PDK Compatibility" },
-  { id: 4, key: "architecture", label: "4. Architecture" },
-];
-
-export default function Assistant() {
-  const [projects, setProjects] = useState([]);
-  const [activeProjectId, setActiveProjectId] = useState("");
-  const [designId, setDesignId] = useState(
-    () => sessionStorage.circuitLabDesignId || "",
+const params = new URLSearchParams(location.search);
+const examples = { opamp: compose(seed()), ctle: ctleExample };
+const pages = {
+  Home: "./",
+  Projects: "./#projects",
+  "Design Studio": "./#studio",
+  Simulation: "./#simulation",
+  Reports: "./#reports",
+};
+const hints = {
+  supply_voltage: "supply voltage (e.g. VDD 1.8 V)",
+  load_capacitance: "output load (e.g. load 2 pF)",
+  power_budget: "power budget (e.g. power 1 mW)",
+  pvt_corners: "PVT corners (e.g. TT, SS and FF corners)",
+};
+function Requirements({ req }) {
+  const missing = (req.missing_parameters || []).map(
+    (k) => hints[k] || k.replaceAll("_", " "),
   );
-  const [newProjName, setNewProjName] = useState("");
+  if (!req.circuit_type) missing.unshift("circuit type");
+  const issues = [
+    ...(req.conflicting_requirements || []),
+    ...(req.ambiguous_values || []),
+  ];
+  return (
+    <section className="eaReview">
+      <strong>Design brief</strong>
+      <p>
+        {[
+          req.circuit_type,
+          req.pdk_name || req.process_node,
+          req.supply_voltage,
+          ...(req.electrical_specifications || []).map((s) =>
+            [s.name, s.value, s.unit].filter((v) => v != null).join(" "),
+          ),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {missing.length > 0 && <p>Please specify the {missing.join(", ")}.</p>}
+      {req.circuit_type &&
+        !/op[- \u2010-\u2015]?amp|operational amplifier|ctle|continuous[- ]time linear equalizer/i.test(
+          req.circuit_type,
+        ) && (
+          <p>
+            Studio will show the approved architecture. The interactive
+            schematic demo supports op-amps and CTLEs.
+          </p>
+        )}
+      {issues.map((issue, i) => (
+        <p key={i}>{issue}</p>
+      ))}
+    </section>
+  );
+}
 
-  const [activeStage, setActiveStage] = useState(1);
-  const [showContext, setShowContext] = useState(true);
-  const [input, setInput] = useState("");
+function historyList() {
+  return JSON.parse(localStorage.circuitLabChats || "[]");
+}
+export default function Assistant() {
+  const [chats, setChats] = useState(historyList);
+  const [id, setId] = useState(
+    params.has("example") || params.has("new")
+      ? ""
+      : sessionStorage.circuitLabDesignId,
+  );
+  const active = chats.find((c) => c.id === id);
+  const [projects, setProjects] = useState([]);
+  const [offline, setOffline] = useState(null);
+  const [dialog, setDialog] = useState(params.has("new") ? "New project" : "");
+  const [name, setName] = useState("");
+  const [input, setInput] = useState(examples[params.get("example")] || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const [messages, setMessages] = useState([
-    {
-      role: "assistant",
-      text: "Describe the analog circuit you want to design. Include its intended function, performance targets, power constraints and available process technology if known.",
-    },
-  ]);
-
-  const [reqs, setReqs] = useState(null);
-  const [ipDecision, setIpDecision] = useState(null);
-  const [inspectedAsset, setInspectedAsset] = useState(null);
-  const [arch, setArch] = useState(null);
-
+  const [sidebar, setSidebar] = useState(
+    () => !matchMedia("(max-width: 760px)").matches,
+  );
+  const [pending, setPending] = useState("");
+  const reviewVersion = useRef(0);
+  const scroll = useRef(null);
+  const field = useRef(null);
   useEffect(() => {
     listProjects()
       .then((list) => {
         setProjects(list);
-        if (list.length > 0 && !activeProjectId) {
-          setActiveProjectId(list[0].id);
-        }
+        setOffline(false);
       })
-      .catch(() => {});
+      .catch((e) => {
+        if (e instanceof TypeError) setOffline(true);
+        else {
+          setOffline(false);
+          setError(e.message);
+        }
+      });
+    if (location.search) {
+      if (params.has("new") || params.has("example"))
+        sessionStorage.removeItem("circuitLabDesignId");
+      history.replaceState(null, "", location.pathname);
+    }
   }, []);
-
   useEffect(() => {
-    if (!designId) return;
-    sessionStorage.circuitLabDesignId = designId;
-    getRequirements(designId)
-      .then((r) => {
-        if (r?.requirements) {
-          setReqs(r.requirements);
-          if (r.requirements.approved) setActiveStage((s) => Math.max(s, 2));
-        }
+    if (!active || offline !== false || active.local || busy) return;
+    const version = reviewVersion.current;
+    let cancelled = false;
+    reviewDesign(id)
+      .then((review) => {
+        if (!cancelled && reviewVersion.current === version)
+          setChats((list) =>
+            list.map((thread) =>
+              thread.id === id ? { ...thread, ...review } : thread,
+            ),
+          );
       })
-      .catch(() => {});
-    getArchitecture(designId)
-      .then((r) => {
-        if (r?.architecture) {
-          setArch(r.architecture);
-          setActiveStage(4);
-        }
-      })
-      .catch(() => {});
-  }, [designId]);
-
-  async function handleCreateProject() {
-    const name = newProjName.trim() || `Circuit Project ${projects.length + 1}`;
-    setError("");
-    try {
-      const p = await createProject(name);
-      const d = await createDesign(p.id, name, "analog");
-      setProjects([p, ...projects]);
-      setActiveProjectId(p.id);
-      setDesignId(d.id);
-      setReqs(null);
-      setIpDecision(null);
-      setArch(null);
-      setActiveStage(1);
-      setNewProjName("");
-    } catch (err) {
-      setError(err.message);
-    }
+      .catch(() => {
+        if (!cancelled && reviewVersion.current === version)
+          setError(
+            "Could not refresh the saved design. Showing cached results.",
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, offline, active?.local]);
+  useEffect(() => {
+    scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [active, pending, error]);
+  function save(thread, replacedId) {
+    const next = [
+      thread,
+      ...historyList().filter((t) => t.id !== thread.id && t.id !== replacedId),
+    ];
+    localStorage.circuitLabChats = JSON.stringify(next);
+    setChats(next);
   }
-
-  async function handleSelectProject(projId) {
-    setActiveProjectId(projId);
-    setError("");
-    try {
-      const designs = await listProjectDesigns(projId);
-      if (designs.length > 0) {
-        setDesignId(designs[0].id);
-      } else {
-        const d = await createDesign(projId, "Primary Design", "analog");
-        setDesignId(d.id);
-      }
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  async function ensureActiveDesign() {
-    if (designId) return designId;
-    const p = await createProject("Circuit Lab Project");
-    const d = await createDesign(p.id, "Primary Design", "analog");
-    setProjects([p, ...projects]);
-    setActiveProjectId(p.id);
-    setDesignId(d.id);
-    return d.id;
-  }
-
-  async function handleSend() {
-    const msg = input.trim();
-    if (!msg || busy) return;
+  function select(thread) {
+    setId(thread?.id);
+    if (thread) sessionStorage.circuitLabDesignId = thread.id;
+    else sessionStorage.removeItem("circuitLabDesignId");
+    setDialog("");
+    setName("");
     setInput("");
     setError("");
+    if (matchMedia("(max-width: 760px)").matches) setSidebar(false);
+    field.current.focus();
+  }
+  async function run(action) {
+    if (busy) return;
+    reviewVersion.current++;
     setBusy(true);
-    setMessages((prev) => [...prev, { role: "user", text: msg }]);
-
+    setError("");
     try {
-      const id = await ensureActiveDesign();
-      const chatRes = await sendChatMessage(msg, id);
-      setMessages((prev) => [...prev, { role: "assistant", text: chatRes.reply }]);
-
-      if (chatRes.intent === "new_design" || chatRes.intent === "parameter_update") {
-        const reqRes = await analyzeRequirements(id, msg);
-        setReqs(reqRes.requirements);
-        setActiveStage(1);
+      await action();
+    } catch (e) {
+      setError(e.message || "Request failed. Please try again.");
+    } finally {
+      setBusy(false);
+      setPending("");
+    }
+  }
+  async function start(title, project, forceBackend = false) {
+    if (!project && offline && !forceBackend)
+      return {
+        id: crypto.randomUUID(),
+        name: title,
+        local: true,
+        messages: [],
+      };
+    const p = project || (await createProject(title));
+    if (!project) setProjects((prev) => [p, ...prev]);
+    const designs = project ? await listProjectDesigns(p.id) : [];
+    const design = designs[0] || (await createDesign(p.id, title));
+    const cached = chats.find((c) => c.id === design.id);
+    const review = designs.length ? await reviewDesign(design.id) : {};
+    const req = review.req;
+    return {
+      id: design.id,
+      projectId: p.id,
+      name: title,
+      ...review,
+      messages:
+        cached?.messages ||
+        (req?.raw_prompt ? [{ role: "user", text: req.raw_prompt }] : []),
+    };
+  }
+  function choose(title, project) {
+    run(async () => {
+      const thread = await start(title, project);
+      save(thread);
+      select(thread);
+    });
+  }
+  function send() {
+    const text = input.trim();
+    if (!text || busy || offline === null) return;
+    run(async () => {
+      setPending(text);
+      const thread = active || (await start(text.slice(0, 56)));
+      if (!active) {
+        save(thread);
+        setId(thread.id);
+        sessionStorage.circuitLabDesignId = thread.id;
       }
-      if (chatRes.ip_decision) {
-        setIpDecision(chatRes.ip_decision);
+      const response = thread.local
+        ? {
+            reply: "I’ve updated your local design brief.",
+            extracted_requirements: localRequirements(text, thread.req),
+          }
+        : await sendChatMessage(text, thread.id);
+      const next = {
+        ...thread,
+        ...(response.extracted_requirements
+          ? {
+              req: response.extracted_requirements,
+              arch: null,
+              ready: false,
+              compatible: false,
+              complete: null,
+            }
+          : {}),
+        ip: response.ip_decision || thread.ip,
+        messages: [
+          ...thread.messages,
+          { role: "user", text },
+          { role: "assistant", text: response.reply },
+        ],
+      };
+      save(next);
+      setInput("");
+      if (response.extracted_requirements && !thread.local) {
+        const review = await reviewDesign(thread.id);
+        save({ ...next, ...review });
       }
-    } catch (err) {
-      setError(err.message || "Request failed.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
-
-  async function handleConfirmRequirements() {
-    if (!designId) return;
-    setBusy(true);
-    setError("");
-    try {
-      const res = await approveRequirements(designId);
-      setReqs(res.requirements);
-      setActiveStage(2);
-      const kb = await searchKnowledgeBase(res.requirements.circuit_type || "");
-      setIpDecision(kb);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          text: `Requirements confirmed. Knowledge base search complete (${kb.decision}): ${kb.rationale}`,
-        },
-      ]);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
+  function check(metadata) {
+    run(async () => {
+      if (metadata.io_vdd_v < metadata.nominal_vdd_v)
+        throw new Error("Check the I/O limit and nominal supply.");
+      if (parseFloat(active.req.supply_voltage) > metadata.nominal_vdd_v)
+        throw new Error(
+          "Supply exceeds nominal VDD. Check the supply or choose a suitable PDK.",
+        );
+      await checkPdk(id, metadata);
+      save({ ...active, ...(await reviewDesign(id)) });
+    });
   }
-
-  async function handleInspectAsset(id) {
-    setError("");
-    try {
-      const asset = await getKnowledgeBaseAsset(id);
-      setInspectedAsset(asset);
-      setShowContext(true);
-    } catch (err) {
-      setError(err.message);
-    }
+  function advance() {
+    run(async () => {
+      if (active.local) {
+        const thread = await start(active.name, null, true);
+        await analyzeRequirements(thread.id, active.req.raw_prompt);
+        const next = {
+          ...thread,
+          messages: active.messages,
+          ...(await reviewDesign(thread.id)),
+        };
+        save(next, id);
+        select(next);
+        setOffline(false);
+        return;
+      }
+      const review = await reviewDesign(id);
+      save({ ...active, ...review });
+      if (
+        !review.complete ||
+        !review.compatible ||
+        !review.ip ||
+        !active.ip ||
+        active.complete == null
+      )
+        return;
+      if (
+        JSON.stringify(review.ip) !== JSON.stringify(active.ip) ||
+        JSON.stringify(review.req) !== JSON.stringify(active.req) ||
+        JSON.stringify(review.arch) !== JSON.stringify(active.arch)
+      ) {
+        throw new Error(
+          "The design changed. Review the updated brief before continuing.",
+        );
+      }
+      if (!review.arch) {
+        if (!review.req.approved) await approveRequirements(id);
+        save({ ...active, ...(await reviewDesign(id)) });
+        await generateArchitecture(id);
+      } else if (!review.arch.approved) {
+        await approveArchitecture(id);
+      }
+      const next = { ...active, ...(await reviewDesign(id)) };
+      save(next);
+      if (
+        next.ready &&
+        next.arch?.approved &&
+        next.req.approved &&
+        next.ip &&
+        next.compatible &&
+        next.complete
+      )
+        openStudio(next, next.req);
+    });
   }
-
-  async function handleGenerateArchitecture() {
-    if (!designId) return;
-    setBusy(true);
-    setError("");
-    try {
-      const res = await generateArchitecture(designId);
-      setArch(res.architecture);
-      setActiveStage(4);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          text: `Generated architecture proposal: ${res.architecture.recommended_topology}. Review and approve to continue to Design Studio.`,
-        },
-      ]);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleApproveArchitecture() {
-    if (!designId) return;
-    setBusy(true);
-    setError("");
-    try {
-      const res = await approveArchitecture(designId);
-      setArch(res.architecture);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          text: "Architecture approved. Your design is ready for schematic generation.",
-        },
-      ]);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function stageStatus(key) {
-    if (key === "requirements") return reqs?.approved ? "Completed" : reqs ? "Awaiting approval" : "In progress";
-    if (key === "research") return ipDecision ? "Completed" : "Not started";
-    if (key === "pdk") return reqs?.pdk_validation ? reqs.pdk_validation.validation_status : "Not started";
-    if (key === "architecture") return arch?.approved ? "Approved" : arch ? "Awaiting approval" : "Not started";
-    return "Not started";
-  }
-
+  const matches =
+    active?.local && active.req ? localMatches(active) : active?.ip;
+  const empty = !active?.messages.length && !pending && !active?.req;
+  const existing = chats.filter(
+    (c) => c.local || !projects.some((p) => p.id === c.projectId),
+  );
   return (
     <>
-      <Header />
+      <Header
+        page="Chat"
+        go={(page) =>
+          page === "More"
+            ? setDialog("More")
+            : page === "Design Studio" && active
+              ? active.ready
+                ? advance()
+                : setError(
+                    "Finish the design brief, knowledge base review, PDK check and architecture approval before opening this design.",
+                  )
+              : location.assign(pages[page])
+        }
+      />
       <div className="eaShell">
-        {/* Left Sidebar */}
-        <aside className="eaSidebar" aria-label="Project context">
-          <span className="eyebrow">PROJECT CONTEXT</span>
-          <select
-            aria-label="Select project"
-            value={activeProjectId}
-            onChange={(e) => handleSelectProject(e.target.value)}
-          >
-            {projects.length === 0 && <option value="">No projects yet</option>}
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-
-          <div className="flex wrap">
-            <input
-              value={newProjName}
-              placeholder="New project name..."
-              onChange={(e) => setNewProjName(e.target.value)}
-            />
-            <button onClick={handleCreateProject}>New Project</button>
-          </div>
-
-          {designId && (
-            <small className="muted">Design ID: {designId.slice(0, 8)}…</small>
-          )}
-
-          <span className="eyebrow" style={{ marginTop: "8px" }}>
-            WORKFLOW STAGES
-          </span>
-          <ul className="eaStageList">
-            {STAGES.map((st) => (
-              <li key={st.id}>
-                <button
-                  className={`eaStageBtn ${activeStage === st.id ? "active" : ""}`}
-                  onClick={() => setActiveStage(st.id)}
-                >
-                  <span>{st.label}</span>
-                  <small className="muted">{stageStatus(st.key)}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          {arch?.approved && (
+        {sidebar && (
+          <>
             <button
-              className="primary"
-              onClick={() => location.assign("requirements.html")}
-            >
-              Continue to Design Studio →
-            </button>
-          )}
-        </aside>
-
-        {/* Main Area */}
-        <main className="eaMain" aria-label="Unified engineering chat">
-          <div className="row">
-            <span className="eyebrow">ENGINEERING ASSISTANT (STAGES 1–4)</span>
-            <button className="link" onClick={() => setShowContext(!showContext)}>
-              {showContext ? "Hide details" : "Show details"}
-            </button>
-          </div>
-
-          <div className="eaMessages">
-            {messages.map((m, i) => (
-              <div key={i} className={`eaMsg ${m.role}`}>
-                {m.text}
-              </div>
-            ))}
-
-            {reqs && (
-              <div className="eaCard" aria-label="Stage 1 Requirements">
-                <div className="row">
-                  <strong>Stage 1 · Requirements Summary</strong>
-                  <small>{reqs.approved ? "Approved ✓" : "Awaiting confirmation"}</small>
-                </div>
-                <p className="muted">
-                  Circuit: {reqs.circuit_type || "Unspecified"} · PDK:{" "}
-                  {reqs.pdk_name || "Unspecified"} · Supply:{" "}
-                  {reqs.supply_voltage || "Unspecified"}
-                </p>
-                {reqs.missing_parameters?.length > 0 && (
-                  <small className="muted">
-                    Missing: {reqs.missing_parameters.join(", ")}
-                  </small>
-                )}
-                {!reqs.approved && (
-                  <button
-                    className="primary"
-                    onClick={handleConfirmRequirements}
-                    disabled={busy}
-                  >
-                    Confirm Requirements & Search IP
-                  </button>
-                )}
-              </div>
-            )}
-
-            {ipDecision && (
-              <div className="eaCard" aria-label="Stage 2 Research and IP">
-                <div className="row">
-                  <strong>Stage 2 · Research & IP Discovery ({ipDecision.decision})</strong>
-                  <small>{ipDecision.matches?.length || 0} match(es)</small>
-                </div>
-                <p className="muted">{ipDecision.rationale}</p>
-                {ipDecision.matches?.map((m) => (
-                  <div key={m.design_id} className="row">
-                    <span>
-                      <strong>{m.design_id}</strong> {m.design_name} (score{" "}
-                      {m.similarity_score})
-                    </span>
-                    <button onClick={() => handleInspectAsset(m.design_id)}>
-                      Inspect IP
-                    </button>
-                  </div>
-                ))}
-                {activeStage < 3 && (
-                  <button onClick={() => setActiveStage(3)}>
-                    Continue to PDK Compatibility →
-                  </button>
-                )}
-              </div>
-            )}
-
-            {activeStage >= 3 && reqs?.pdk_validation && (
-              <div className="eaCard" aria-label="Stage 3 PDK Compatibility">
-                <div className="row">
-                  <strong>Stage 3 · PDK Compatibility</strong>
-                  <small>{reqs.pdk_validation.validation_status}</small>
-                </div>
-                <p className="muted">
-                  PDK: {reqs.pdk_validation.pdk_name || "Unspecified"} · Source:{" "}
-                  {reqs.pdk_validation.metadata_source}
-                </p>
-                {reqs.pdk_validation.questions?.map((q, i) => (
-                  <small key={i} className="muted">• {q}</small>
-                ))}
-                {!arch && (
-                  <button
-                    className="primary"
-                    onClick={handleGenerateArchitecture}
-                    disabled={busy || !reqs.approved}
-                  >
-                    Generate Architecture Recommendations
-                  </button>
-                )}
-              </div>
-            )}
-
-            {arch && (
-              <div className="eaCard" aria-label="Stage 4 Architecture">
-                <div className="row">
-                  <strong>Stage 4 · Circuit Architecture</strong>
-                  <small>{arch.approved ? "Approved ✓" : "Awaiting approval"}</small>
-                </div>
-                <p><strong>Topology:</strong> {arch.recommended_topology}</p>
-                <p className="muted">{arch.topology_rationale}</p>
-                {!arch.approved ? (
-                  <button
-                    className="primary"
-                    onClick={handleApproveArchitecture}
-                    disabled={busy}
-                  >
-                    Approve Architecture
-                  </button>
-                ) : (
-                  <button
-                    className="primary"
-                    onClick={() => location.assign("requirements.html")}
-                  >
-                    Continue to Design Studio →
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {error && <p className="fail">{error}</p>}
-
-          <div className="eaComposer">
-            <textarea
-              aria-label="Engineering prompt"
-              value={input}
-              placeholder="Describe your analog circuit, ask to reuse IP, or update a parameter..."
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend();
-                }
-              }}
+              className="eaShade"
+              aria-label="Dismiss sidebar"
+              onClick={() => setSidebar(false)}
             />
-            <button className="primary" onClick={handleSend} disabled={busy}>
-              {busy ? "Working..." : "Send"}
-            </button>
+            <aside className="eaSidebar" aria-label="Projects and chats">
+              <div className="row">
+                <Button
+                  icon="edit"
+                  disabled={busy}
+                  onClick={() => select(null)}
+                >
+                  New chat
+                </Button>
+                <Button
+                  icon="close"
+                  label="Hide sidebar"
+                  onClick={() => setSidebar(false)}
+                />
+              </div>
+              <Button
+                icon="plus"
+                disabled={busy}
+                onClick={() => setDialog("New project")}
+              >
+                New project
+              </Button>
+              <Button
+                icon="Projects"
+                disabled={busy}
+                onClick={() => setDialog("Existing projects")}
+              >
+                Existing projects
+              </Button>
+              <h2>Chat history</h2>
+              <div className="eaHistory">
+                {chats
+                  .filter((c) => c.messages.length)
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      title={c.name}
+                      aria-current={id === c.id}
+                      disabled={busy}
+                      onClick={() => select(c)}
+                    >
+                      <span>{c.name}</span>
+                    </button>
+                  ))}
+                {!chats.some((c) => c.messages.length) && (
+                  <small>No conversations yet</small>
+                )}
+              </div>
+            </aside>
+          </>
+        )}
+        <main className="eaMain">
+          <div className="eaTitle">
+            {!sidebar && (
+              <Button
+                icon="panel"
+                label="Show sidebar"
+                onClick={() => setSidebar(true)}
+              />
+            )}
+            <span>{active?.name || "Circuit assistant"}</span>
+          </div>
+          <div className="eaScroll" ref={scroll}>
+            <div className="eaThread" role="log">
+              {empty && (
+                <div className="eaWelcome">
+                  <Icon name="chip" size={36} />
+                  <h1>What would you like to design?</h1>
+                  <p>Describe your circuit and its performance targets.</p>
+                </div>
+              )}
+              {active?.messages.map((m, i) => (
+                <div key={i} className={"eaMessage " + m.role}>
+                  {m.text}
+                </div>
+              ))}
+              {pending && (
+                <>
+                  <div className="eaMessage user">{pending}</div>
+                  <small>Thinking…</small>
+                </>
+              )}
+              {active?.req && !pending && <Requirements req={active.req} />}
+              {matches && !pending && (
+                <Matches ip={matches} req={active.req} local={active.local} />
+              )}
+              {active?.req && !pending && (
+                <>
+                  <DesignReview
+                    key={active.id + active.req.raw_prompt}
+                    thread={active}
+                    busy={busy}
+                    check={check}
+                    advance={advance}
+                  />
+                </>
+              )}
+            </div>
+          </div>
+          <div className="eaDock">
+            {!dialog && error && <p role="alert">{error}</p>}
+            <div className="eaComposer">
+              <textarea
+                id="message"
+                ref={field}
+                rows="1"
+                aria-label="Engineering prompt"
+                placeholder="Describe your circuit or ask a question"
+                value={pending ? "" : input}
+                readOnly={busy}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+              />
+              <Button
+                icon="send"
+                label="Send"
+                className="primary"
+                onClick={send}
+                disabled={busy || offline === null || !input.trim()}
+              />
+            </div>
+            <small>
+              {active?.local || (!active && offline) ? "Local demo · " : ""}
+              Chats are saved in this browser.
+            </small>
           </div>
         </main>
-
-        {/* Right Context Panel */}
-        {showContext && (
-          <aside className="eaContext" aria-label="Stage details">
-            <span className="eyebrow">STAGE {activeStage} DETAILS</span>
-            {activeStage === 1 && (
-              <pre style={{ fontSize: "0.8rem", overflow: "auto" }}>
-                {reqs ? JSON.stringify(reqs.electrical_specifications, null, 2) : "No requirements yet."}
-              </pre>
-            )}
-            {activeStage === 2 && (
-              <pre style={{ fontSize: "0.8rem", overflow: "auto" }}>
-                {inspectedAsset
-                  ? JSON.stringify(inspectedAsset, null, 2)
-                  : "Click 'Inspect IP' on a match to view full IC01–IC05 details."}
-              </pre>
-            )}
-            {activeStage === 3 && (
-              <pre style={{ fontSize: "0.8rem", overflow: "auto" }}>
-                {reqs?.pdk_validation
-                  ? JSON.stringify(reqs.pdk_validation, null, 2)
-                  : "No PDK validation data yet."}
-              </pre>
-            )}
-            {activeStage === 4 && (
-              <pre style={{ fontSize: "0.8rem", overflow: "auto" }}>
-                {arch ? JSON.stringify(arch.blocks, null, 2) : "No architecture generated yet."}
-              </pre>
-            )}
-          </aside>
-        )}
       </div>
+      {dialog && (
+        <Modal
+          title={dialog}
+          close={() => {
+            setDialog("");
+            setError("");
+          }}
+        >
+          {dialog === "More" ? (
+            <div className="stack">
+              <Button icon="edit" disabled={busy} onClick={() => select(null)}>
+                New chat
+              </Button>
+              <Button
+                icon="plus"
+                disabled={busy}
+                onClick={() => setDialog("New project")}
+              >
+                New project
+              </Button>
+              <Button
+                icon="Projects"
+                disabled={busy}
+                onClick={() => setDialog("Existing projects")}
+              >
+                Existing projects
+              </Button>
+            </div>
+          ) : dialog === "New project" ? (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                choose(name.trim());
+              }}
+            >
+              <input
+                autoFocus
+                required
+                maxLength={255}
+                aria-label="Project name"
+                placeholder="Project name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <button
+                className="primary"
+                disabled={busy || offline === null || !name.trim()}
+              >
+                Create project
+              </button>
+            </form>
+          ) : (
+            <div className="stack">
+              {!projects.length && !existing.length && <p>No projects yet.</p>}
+              {projects.map((p) => (
+                <button
+                  disabled={busy}
+                  key={p.id}
+                  onClick={() => choose(p.name, p)}
+                >
+                  {p.name}
+                </button>
+              ))}
+              {existing.map((c) => (
+                <button disabled={busy} key={c.id} onClick={() => select(c)}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </Modal>
+      )}
     </>
   );
 }

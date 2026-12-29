@@ -57,7 +57,7 @@ function Home({ go, add }) {
               onClick={() => location.assign("chat.html")}
             >
               <Icon name="chat" size={18} />
-              {sessionStorage.viraThread ? "Continue chat" : "Start chat"}
+              {sessionStorage.circuitLabDesignId ? "Continue chat" : "Start chat"}
             </button>
             <button onClick={() => go("Design Studio")}>
               Resume design <Icon name="arrow" size={16} />
@@ -123,7 +123,7 @@ function Projects({ list, open }) {
         </div>
         <button
           className="primary"
-          onClick={() => location.assign("chat.html")}
+          onClick={() => location.assign("chat.html?new")}
         >
           + New project
         </button>
@@ -149,14 +149,18 @@ function Projects({ list, open }) {
     </>
   );
 }
+const destinations = {
+  "#studio": "Design Studio",
+  "#projects": "Projects",
+  "#simulation": "Simulation",
+  "#reports": "Reports",
+};
 function App() {
   const [list, setList] = useState(projects);
   const [index, select] = useState(() =>
     list[+localStorage.viraCurrent] ? +localStorage.viraCurrent : 0,
   );
-  const [page, setPage] = useState(
-    location.hash === "#studio" ? "Design Studio" : "Home",
-  );
+  const [page, setPage] = useState(destinations[location.hash] || "Home");
   const [modal, show] = useState(null);
   const p = list[index],
     eq = p.eq && page !== "Projects",
@@ -164,7 +168,7 @@ function App() {
   useLayoutEffect(() => {
     document.body.classList.toggle("landing", home);
     document.title = "Circuit Lab • " + page;
-    if (location.hash === "#studio")
+    if (destinations[location.hash])
       history.replaceState(null, "", location.pathname);
   }, [page, home]);
   function go(k) {

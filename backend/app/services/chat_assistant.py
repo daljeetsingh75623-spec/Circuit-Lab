@@ -7,7 +7,7 @@ from app.models.design import Design
 from app.schemas.chat import ChatIntent, ChatResponse
 from app.schemas.requirements import RequirementsAnalysisResult
 from app.services.knowledge_base import search_knowledge_base
-from app.services.requirements_analyzer import analyze_requirements
+from app.services.requirements_analyzer import _extract_supply_voltage, analyze_requirements
 
 _GREETING_RE = re.compile(
     r"^\s*(hi|hello|hey|good\s+(morning|afternoon|evening)|greetings)[\s!.,?]*$",
@@ -81,15 +81,20 @@ def handle_chat_message(
             design_id=design_id,
         )
 
+    previous = (design.requirements_json or {}).get("raw_prompt") if design else None
+    updated: dict[str, Any] = {}
     if intent == "parameter_update":
-        updated: dict[str, Any] = {}
         m_vdd = re.search(r"(\d+(?:\.\d+)?)\s*v\b", message, re.IGNORECASE)
         if m_vdd and ("supply" in message.lower() or "vdd" in message.lower()):
             updated["supply_voltage"] = f"{m_vdd.group(1)} V"
 
-        if design and design.requirements_json and updated:
+        if previous:
+            message = re.sub(r"\bto\s+(?=\d)", "", message, flags=re.IGNORECASE)
+        elif design and design.requirements_json and updated:
             reqs = {**design.requirements_json, **updated, "approved": False}
             design.requirements_json = reqs
+            design.requirements_json["pdk_validation"] = None
+            design.architecture_json = None
             db.commit()
             return ChatResponse(
                 intent=intent,
@@ -99,12 +104,13 @@ def handle_chat_message(
                 updated_fields=updated,
             )
 
-        return ChatResponse(
-            intent=intent,
-            reply="I detected a parameter update request. Specify the parameter and value (e.g., 'Change supply voltage to 1.8V') with an active design.",
-            design_id=design_id,
-            updated_fields=updated,
-        )
+        if not previous:
+            return ChatResponse(
+                intent=intent,
+                reply="I detected a parameter update request. Specify the parameter and value (e.g., 'Change supply voltage to 1.8V') with an active design.",
+                design_id=design_id,
+                updated_fields=updated,
+            )
 
     if intent == "ip_reuse_query":
         reqs = (
@@ -143,22 +149,31 @@ def handle_chat_message(
             design_id=design_id,
         )
 
-    # intent == "new_design"
-    reqs = analyze_requirements(prompt=message, use_llm=use_llm)
-    ip_dec = search_knowledge_base(db, reqs=reqs, query_text=message, exclude_design_id=design_id)
+    # Extractors take the first match, so prefer the most recent answer.
+    prompt = f"{message}\n{previous}" if previous else message
+    if previous:
+        old_supply = _extract_supply_voltage(previous)[1]
+        if old_supply and _extract_supply_voltage(message)[0]:
+            prompt = message + "\n" + previous.replace(old_supply, "")
+    reqs = analyze_requirements(prompt=prompt, use_llm=use_llm)
+    ip_dec = search_knowledge_base(db, reqs=reqs, query_text=prompt, exclude_design_id=design_id)
     if design:
+        design.architecture_json = None
         design.requirements_json = reqs.model_dump(mode="json")
+        design.status = "requirements_analyzed"
+        if reqs.circuit_type:
+            design.circuit_type = reqs.circuit_type
         db.commit()
 
     return ChatResponse(
         intent=intent,
         reply=(
-            f"I understand you want to design a {reqs.circuit_type or 'analog circuit'}. "
-            f"I've extracted the initial requirements and checked our knowledge base "
-            f"({ip_dec.decision}: {ip_dec.rationale})."
+            "I've updated the design brief." if previous
+            else "I've started a design brief. You can adjust the targets here."
         ),
         design_id=design_id,
         extracted_requirements=reqs.model_dump(mode="json"),
         ip_decision=ip_dec,
+        updated_fields=updated,
         next_steps=["Review extracted requirements", "Approve Reuse/Modify/New Design decision"],
     )

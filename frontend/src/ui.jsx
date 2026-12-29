@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 const paths = {
+  plus: "M12 4v16M4 12h16",
+  panel: "M3 4h18v16H3zM9 4v16",
   Projects: "M3 6h7l2 2h9v12H3z",
   "Design Studio": "M3 12h4l4-9 4 18 3-9h3",
   Simulation: "M3 19V5m0 14h18M6 15l4-6 4 4 6-9",
@@ -79,6 +81,7 @@ export function Header({ go = () => location.assign("./"), page, reset, eq }) {
   const links = home
     ? ["Home", "Projects", "Design Studio"]
     : [
+        ...(page === "Chat" ? ["Home"] : []),
         "Projects",
         "Design Studio",
         "Simulation",

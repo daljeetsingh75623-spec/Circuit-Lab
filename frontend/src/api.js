@@ -266,3 +266,14 @@ export function createDesign(projectId, designName, circuitType = "analog") {
 export function searchKnowledgeBase(query) {
   return request(`/knowledge-base/search?q=${encodeURIComponent(query || "")}`);
 }
+
+export function reviewDesign(id) {
+  return request(`/designs/${id}/chat-review`);
+}
+
+export function checkPdk(id, limits) {
+  return request(`/designs/${id}/chat-pdk`, {
+    method: "POST",
+    body: JSON.stringify(limits),
+  });
+}

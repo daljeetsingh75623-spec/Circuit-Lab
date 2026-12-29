@@ -95,7 +95,8 @@ export default function Equalizer({ p, page, go }) {
   const test = page === "Simulation",
     plan = eqTestPlan(p);
   function edit() {
-    sessionStorage.viraThread = JSON.stringify([p.brief]);
+    if (p.designId) sessionStorage.circuitLabDesignId = p.designId;
+    else sessionStorage.viraThread = JSON.stringify([p.brief]);
     sessionStorage.removeItem("viraDraft");
     location.assign("chat.html");
   }
@@ -104,7 +105,10 @@ export default function Equalizer({ p, page, go }) {
       <div className="row intro">
         <div>
           <h1>Differential CTLE</h1>
-          <small>{p.eq.process || "PDK pending"} · Architecture preview</small>
+          <small>
+            {p.requirements?.pdk_name || p.eq.process || "PDK pending"} ·
+            Architecture preview
+          </small>
         </div>
         <Button icon="chat" onClick={edit}>
           Refine in chat
@@ -112,6 +116,9 @@ export default function Equalizer({ p, page, go }) {
       </div>
       <div className="grid">
         <div className="stack">
+          {page === "Design Studio" && p.architecture && (
+            <p>{p.architecture.recommended_topology}</p>
+          )}
           {page === "Design Studio" && <Architecture />}
           {!test && (
             <section className="card">

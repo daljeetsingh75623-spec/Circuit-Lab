@@ -193,7 +193,22 @@ function Dialog({ p, modal, show, update, go }) {
           <button className="primary">Apply targets</button>
         </form>
       )}
-      {modal === arch && (
+      {modal === arch && p.architecture && (
+        <>
+          <h3>{p.architecture.recommended_topology}</h3>
+          <p>{p.architecture.topology_rationale}</p>
+          <small>
+            {p.requirements.pdk_name} · Voltage check passed ·{" "}
+            {p.ip.matches.length} matching circuits
+          </small>
+          {p.architecture.blocks.map((b) => (
+            <p key={b.id}>
+              <strong>{b.name}</strong> · {b.role}
+            </p>
+          ))}
+        </>
+      )}
+      {modal === arch && !p.architecture && (
         <>
           <small>{p.brief || p.name} · 180 nm CMOS</small>
           <h3>Two-stage with Miller compensation</h3>
@@ -287,6 +302,31 @@ function Dialog({ p, modal, show, update, go }) {
 }
 export default function Studio(props) {
   const { p, page, show, modal } = props;
+  if (
+    p.architecture &&
+    !/op[- \u2010-\u2015]?amp|operational amplifier/i.test(
+      p.requirements.circuit_type,
+    )
+  ) {
+    return (
+      <section className="stack">
+        <h1>{p.name}</h1>
+        <h2>{p.architecture.recommended_topology}</h2>
+        <p>{p.architecture.topology_rationale}</p>
+        <small>
+          {p.requirements.pdk_name} · {p.requirements.supply_voltage} ·
+          Architecture preview only
+        </small>
+        {p.architecture.blocks.map((b) => (
+          <div className="card" key={b.id}>
+            <h3>{b.name}</h3>
+            <p>{b.role}</p>
+          </div>
+        ))}
+        {modal !== null && <Dialog {...props} />}
+      </section>
+    );
+  }
   const pass = (j) =>
       p.data && (j === 3 ? p.data[j] <= p.spec[5] : p.data[j] >= p.spec[j + 2]),
     fails = () => labels.filter((_, j) => !pass(j)),
@@ -303,7 +343,9 @@ export default function Studio(props) {
             </button>
           </div>
           <div className="muted">
-            Two-stage op-amp · 180 nm CMOS · {p.spec[0]} V · {p.spec[1]} pF
+            {p.architecture?.recommended_topology || "Two-stage op-amp"} ·{" "}
+            {p.requirements?.pdk_name || "180 nm CMOS"} · {p.spec[0]} V ·{" "}
+            {p.spec[1]} pF
           </div>
         </div>
         <div className="flex">

@@ -7,7 +7,10 @@ const server = {
 };
 export default defineConfig({
   plugins: [react()],
-  server,
+  server: {
+    ...server,
+    fs: { allow: [".", "../backend/app/data/reference_ic_kb.json"] },
+  },
   preview: server,
   build: {
     rollupOptions: { input: ["index.html", "chat.html", "requirements.html"] },

@@ -146,7 +146,11 @@ def validate_pdk_compatibility(
                 questions.append(
                     f"{v:g}V I/O compatibility with {meta.name} requires PDK validation."
                 )
-        elif v > meta.nominal_vdd_v and (has_io_mention or abs(v - 2.0) < 0.05):
+        elif (
+            v > meta.nominal_vdd_v
+            and (has_io_mention or abs(v - 2.0) < 0.05)
+            and not (meta.authoritative and meta.io_vdd_v is not None)
+        ):
             questions.append(
                 f"{v:g}V I/O compatibility with {meta.name} requires PDK validation."
             )

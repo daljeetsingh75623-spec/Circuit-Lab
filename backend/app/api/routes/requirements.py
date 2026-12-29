@@ -66,6 +66,7 @@ def analyze_design_requirements(
         run.output_json = output.data
         run.completed_at = datetime.now(timezone.utc)
 
+        design.architecture_json = None
         design.requirements_json = output.data
         design.status = "requirements_analyzed"
         if output.data.get("circuit_type"):
@@ -134,6 +135,9 @@ def update_design_requirements(
     for field, value in updates.items():
         setattr(current, field, value)
 
+    design.architecture_json = None
+    if {"supply_voltage", "pdk_name", "process_node"} & updates.keys():
+        current.pdk_validation = None
     current.approved = False
     current.approved_at = None
 

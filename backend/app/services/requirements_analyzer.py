@@ -13,10 +13,12 @@ from app.services.pdk_validator import EXAMPLE_PDK_CATALOG, validate_pdk_compati
 _CIRCUIT_TYPE_PATTERNS: list[tuple[str, str]] = [
     (r"differential\s+ctle|differential\s+continuous[- ]time linear equalizer", "Differential CTLE"),
     (r"\bctle\b|continuous[- ]time linear equalizer", "CTLE"),
-    (r"\bop[- ]?amp\b|operational amplifier", "Op-Amp"),
+    (r"\bop[- \u2010-\u2015]?amp\b|operational amplifier", "Op-Amp"),
     (r"\bota\b|operational transconductance amplifier", "OTA"),
     (r"\bldo\b|low[- ]dropout", "LDO Regulator"),
     (r"\bbandgap\b|\bbgr\b", "Bandgap Reference"),
+    (r"ring[- ]oscillator", "Ring Oscillator"),
+    (r"current[- ]mirror", "Current Mirror"),
     (r"\bcomparator\b", "Comparator"),
     (r"\bpll\b|phase[- ]locked loop", "PLL"),
     (r"\badc\b|analog[- ]to[- ]digital", "ADC"),
