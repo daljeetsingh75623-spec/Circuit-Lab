@@ -64,12 +64,7 @@ def test_registered_agents(client: TestClient) -> None:
         "verification",
     }
     implemented_map = {a["agent_type"]: a["implemented"] for a in agents}
-    assert implemented_map["requirements"] is True
-    assert implemented_map["architecture"] is True
-    assert implemented_map["schematic"] is True
-    assert implemented_map["sizing"] is True
-    assert implemented_map["simulation"] is True
-    assert implemented_map["verification"] is False
+    assert all(implemented_map[k] is True for k in agent_types)
 
 
 def test_project_crud_and_persistence(client: TestClient) -> None:

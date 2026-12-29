@@ -168,3 +168,14 @@ export function runSimulation(designId, payload = { analyses: ["ac", "transient"
 export function getSimulation(designId) {
   return request(`/designs/${designId}/simulation`);
 }
+
+export function runVerification(designId, payload = { corners: ["tt", "ss", "ff"], check_drc_lvs: true }) {
+  return request(`/designs/${designId}/verification/run`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getVerification(designId) {
+  return request(`/designs/${designId}/verification`);
+}

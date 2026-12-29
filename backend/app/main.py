@@ -11,6 +11,7 @@ from app.api.routes import (
     schematic,
     simulation,
     sizing,
+    verification,
 )
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -40,6 +41,7 @@ app.include_router(architecture.router, prefix=settings.API_PREFIX)
 app.include_router(schematic.router, prefix=settings.API_PREFIX)
 app.include_router(sizing.router, prefix=settings.API_PREFIX)
 app.include_router(simulation.router, prefix=settings.API_PREFIX)
+app.include_router(verification.router, prefix=settings.API_PREFIX)
 
 
 @app.websocket("/ws/agent-runs/{run_id}")

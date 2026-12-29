@@ -46,6 +46,9 @@ class Design(Base):
     simulation_json: Mapped[Optional[dict[str, Any]]] = mapped_column(
         JSON, nullable=True
     )
+    verification_json: Mapped[Optional[dict[str, Any]]] = mapped_column(
+        JSON, nullable=True
+    )
     status: Mapped[str] = mapped_column(
         String(50), nullable=False, default="draft", index=True
     )

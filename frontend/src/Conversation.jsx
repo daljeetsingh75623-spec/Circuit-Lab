@@ -22,6 +22,8 @@ import {
   rejectSizing,
   runSimulation,
   getSimulation,
+  runVerification,
+  getVerification,
 } from "./api";
 import {
   projects,
@@ -362,6 +364,8 @@ export function Review() {
   const [generatingSizing, setGeneratingSizing] = useState(false);
   const [simulation, setSimulation] = useState(null);
   const [runningSim, setRunningSim] = useState(false);
+  const [verification, setVerification] = useState(null);
+  const [runningVerif, setRunningVerif] = useState(false);
   const [apiError, setApiError] = useState("");
   const [designId, setDesignId] = useState(
     () => sessionStorage.circuitLabDesignId || null,
@@ -393,6 +397,11 @@ export function Review() {
     getSimulation(existingId)
       .then((res) => {
         if (res?.simulation) setSimulation(res.simulation);
+      })
+      .catch(() => {});
+    getVerification(existingId)
+      .then((res) => {
+        if (res?.verification) setVerification(res.verification);
       })
       .catch(() => {});
   }, []);
@@ -597,6 +606,20 @@ export function Review() {
       setApiError(err.message || "Simulation failed.");
     } finally {
       setRunningSim(false);
+    }
+  }
+
+  async function executeVerif() {
+    if (!designId) return;
+    setRunningVerif(true);
+    setApiError("");
+    try {
+      const res = await runVerification(designId);
+      setVerification(res.verification);
+    } catch (err) {
+      setApiError(err.message || "Verification failed.");
+    } finally {
+      setRunningVerif(false);
     }
   }
 
@@ -1112,6 +1135,32 @@ export function Review() {
                 <pre style={{ overflowX: "auto", padding: "12px" }}>{tb.spice_deck}</pre>
               </details>
             ))}
+            {schematic?.approved && (
+              <div className="row">
+                <button onClick={executeVerif} disabled={runningVerif}>
+                  {runningVerif ? "Verifying..." : "Run verification"}
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {verification && (
+          <section className="card promptCard" aria-label="Verification results">
+            <div className="row">
+              <span className="eyebrow">VERIFICATION & SIGN-OFF</span>
+              <small>
+                {verification.status} · Signoff:{" "}
+                {verification.signoff_ready ? "Ready ✓" : "Blocked"}
+              </small>
+            </div>
+            <ul>
+              {verification.checks.map((c) => (
+                <li key={c.id}>
+                  <strong>[{c.status}] {c.category}:</strong> {c.summary}
+                </li>
+              ))}
+            </ul>
           </section>
         )}
       </main>
