@@ -49,6 +49,9 @@ class Design(Base):
     verification_json: Mapped[Optional[dict[str, Any]]] = mapped_column(
         JSON, nullable=True
     )
+    workflow_json: Mapped[Optional[dict[str, Any]]] = mapped_column(
+        JSON, nullable=True
+    )
     status: Mapped[str] = mapped_column(
         String(50), nullable=False, default="draft", index=True
     )

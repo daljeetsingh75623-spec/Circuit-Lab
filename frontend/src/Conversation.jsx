@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Header, Icon } from "./ui";
+import WorkflowDashboard from "./WorkflowDashboard";
 import {
   ensureBackendDesign,
   analyzeRequirements,
@@ -249,6 +250,7 @@ export function Chat() {
             <span>Shift + Enter for a new line</span>
           </div>
         </div>
+        {designId && <WorkflowDashboard designId={designId} promptText={text} />}
       </main>
     </>
   );
@@ -1163,6 +1165,7 @@ export function Review() {
             </ul>
           </section>
         )}
+        {designId && <WorkflowDashboard designId={designId} promptText={text} />}
       </main>
     </>
   );

@@ -179,3 +179,53 @@ export function runVerification(designId, payload = { corners: ["tt", "ss", "ff"
 export function getVerification(designId) {
   return request(`/designs/${designId}/verification`);
 }
+
+export function getWorkflow(designId) {
+  return request(`/designs/${designId}/workflow`);
+}
+
+export function startWorkflow(designId, prompt) {
+  return request(`/designs/${designId}/workflow/start`, {
+    method: "POST",
+    body: JSON.stringify({ prompt, use_llm: true }),
+  });
+}
+
+export function resumeWorkflow(designId) {
+  return request(`/designs/${designId}/workflow/resume`, {
+    method: "POST",
+  });
+}
+
+export function approveWorkflowStage(designId, stage) {
+  return request(`/designs/${designId}/workflow/approve`, {
+    method: "POST",
+    body: JSON.stringify({ stage }),
+  });
+}
+
+export function rejectWorkflowStage(designId, stage, notes = "") {
+  return request(`/designs/${designId}/workflow/reject`, {
+    method: "POST",
+    body: JSON.stringify({ stage, notes }),
+  });
+}
+
+export function retryWorkflow(designId, stage = null) {
+  return request(`/designs/${designId}/workflow/retry`, {
+    method: "POST",
+    body: JSON.stringify({ stage }),
+  });
+}
+
+export function getWorkflowHistory(designId) {
+  return request(`/designs/${designId}/workflow/history`);
+}
+
+export function getArtifacts(designId) {
+  return request(`/designs/${designId}/artifacts`);
+}
+
+export function getEngineeringReport(designId) {
+  return request(`/designs/${designId}/report`);
+}

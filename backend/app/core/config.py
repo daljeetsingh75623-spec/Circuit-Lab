@@ -14,10 +14,13 @@ class Settings(BaseSettings):
     CORS_ORIGINS: list[str] = ["http://127.0.0.1:5176", "http://localhost:5176"]
     API_PREFIX: str = "/api"
 
-    LLM_PROVIDER: str = "openai-compatible"
+    LLM_PROVIDER: str = "groq"
     LLM_API_KEY: Optional[str] = None
-    LLM_BASE_URL: str = "https://api.openai.com/v1"
-    LLM_MODEL: str = "gpt-4o-mini"
+    GROQ_API_KEY: Optional[str] = None
+    LLM_BASE_URL: str = "https://api.groq.com/openai/v1"
+    LLM_MODEL: str = "openai/gpt-oss-120b"
+    LLM_TIMEOUT_S: float = 20.0
+    LLM_MAX_RETRIES: int = 1
 
     model_config = SettingsConfigDict(
         env_file=".env",
