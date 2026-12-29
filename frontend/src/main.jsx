@@ -4,7 +4,8 @@ import "./base.css";
 import "./home.css";
 import { Header, Icon, Modal } from "./ui";
 import Chip from "./Chip";
-import { Chat, Review } from "./Conversation";
+import { Review } from "./Conversation";
+import Assistant from "./Assistant";
 import Equalizer from "./Equalizer";
 import Studio from "./Studio";
 import { seed, projects } from "./design";
@@ -222,6 +223,6 @@ if (review && !sessionStorage.viraBrief) location.replace("./");
 else {
   document.body.classList.toggle("chatPage", chat);
   createRoot(document.getElementById("root")).render(
-    chat ? <Chat /> : review ? <Review /> : <App />,
+    chat ? <Assistant /> : review ? <Review /> : <App />,
   );
 }

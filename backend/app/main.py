@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import (
     agents,
     architecture,
+    chat,
     designs,
     health,
     projects,
@@ -44,6 +45,7 @@ app.include_router(sizing.router, prefix=settings.API_PREFIX)
 app.include_router(simulation.router, prefix=settings.API_PREFIX)
 app.include_router(verification.router, prefix=settings.API_PREFIX)
 app.include_router(workflow.router, prefix=settings.API_PREFIX)
+app.include_router(chat.router, prefix=settings.API_PREFIX)
 
 
 @app.websocket("/ws/agent-runs/{run_id}")

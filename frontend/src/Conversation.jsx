@@ -103,7 +103,9 @@ function analyze(thread) {
         ".\n" +
         (hint ||
           "All six targets are set. Add transistor widths or a Miller capacitor value, or review the full prompt.")
-      : "I couldn’t find a supported value. Include the unit, for example “gain 65 dB”, “M1 = 22 µm” or “Cc = 1.5 pF”.";
+      : /^\s*(hi|hello|hey)\b/i.test(msg)
+        ? "Hello! I'm Circuit Lab. What analog circuit would you like to design or work on today?"
+        : "I can help you design an analog circuit, extract requirements, or search reusable IP. Try describing your circuit (e.g., 'Design a differential CTLE in gpdk045') or specifying a target like 'gain 65 dB'.";
     if (!changes.length && /summary|summari|targets|values/i.test(msg))
       answer =
         flat(values)

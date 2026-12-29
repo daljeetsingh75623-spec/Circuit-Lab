@@ -1,0 +1,120 @@
+.eaShell {
+  display: grid;
+  grid-template-columns: 260px 1fr 320px;
+  gap: 16px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 16px;
+  min-height: calc(100vh - 70px);
+}
+
+.eaSidebar,
+.eaContext {
+  background: var(--card, #141821);
+  border: 1px solid var(--line, #262c3a);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-self: start;
+}
+
+.eaMain {
+  background: var(--card, #141821);
+  border: 1px solid var(--line, #262c3a);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 560px;
+}
+
+.eaStageList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.eaStageBtn {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line, #262c3a);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.eaStageBtn.active {
+  border-color: var(--accent, #4f8cff);
+  background: rgba(79, 140, 255, 0.08);
+}
+
+.eaMessages {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  max-height: 62vh;
+  padding-right: 4px;
+}
+
+.eaMsg {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #262c3a);
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.eaMsg.user {
+  align-self: flex-end;
+  max-width: 82%;
+  background: rgba(79, 140, 255, 0.12);
+  border-color: rgba(79, 140, 255, 0.35);
+}
+
+.eaMsg.assistant {
+  align-self: flex-start;
+  max-width: 92%;
+}
+
+.eaCard {
+  border: 1px solid var(--line, #262c3a);
+  border-radius: 8px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.eaComposer {
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid var(--line, #262c3a);
+  padding-top: 12px;
+}
+
+.eaComposer textarea {
+  flex: 1;
+  min-height: 52px;
+  resize: vertical;
+}
+
+@media (max-width: 1080px) {
+  .eaShell {
+    grid-template-columns: 1fr;
+  }
+}

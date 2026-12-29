@@ -9,6 +9,7 @@ import {
   rejectWorkflowStage,
   getWorkflowHistory,
   getEngineeringReport,
+  getKnowledgeBaseAsset,
 } from "./api";
 
 const AGENT_META = {
@@ -45,6 +46,7 @@ export default function WorkflowDashboard({ designId, promptText }) {
   const [selectedStage, setSelectedStage] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
   const [aiInfo, setAiInfo] = useState(null);
+  const [kbAsset, setKbAsset] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -267,6 +269,46 @@ export default function WorkflowDashboard({ designId, promptText }) {
           </ul>
         </details>
       )}
+
+      <details>
+        <summary>Reference IP Asset Inspector (IC01–IC05)</summary>
+        <div className="flex wrap" style={{ marginTop: "8px" }}>
+          {["IC01", "IC02", "IC03", "IC04", "IC05"].map((id) => (
+            <button
+              key={id}
+              onClick={() =>
+                getKnowledgeBaseAsset(id)
+                  .then(setKbAsset)
+                  .catch((e) => setError(e.message))
+              }
+            >
+              {id}
+            </button>
+          ))}
+        </div>
+        {kbAsset && (
+          <div style={{ marginTop: "8px" }}>
+            <strong>
+              {kbAsset.design_id}: {kbAsset.design_name}
+            </strong>{" "}
+            <code>[{kbAsset.extraction_status}]</code> (pp. {kbAsset.pages.join(", ")})
+            <p className="muted">{kbAsset.functional_description}</p>
+            <p>
+              <strong>Design Rules:</strong> {kbAsset.design_rules}
+            </p>
+            {kbAsset.limitations?.length > 0 && (
+              <p className="muted">
+                <strong>Limitations:</strong> {kbAsset.limitations.join(" ")}
+              </p>
+            )}
+            {kbAsset.spice_netlist?.raw_text && (
+              <pre style={{ maxHeight: "180px", overflow: "auto", padding: "8px" }}>
+                {kbAsset.spice_netlist.raw_text}
+              </pre>
+            )}
+          </div>
+        )}
+      </details>
     </section>
   );
 }

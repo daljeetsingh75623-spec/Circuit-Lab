@@ -1,0 +1,162 @@
+import json
+from pathlib import Path
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from app.models.design import Design
+from app.schemas.chat import IPReuseDecision, KnowledgeBaseMatch
+from app.schemas.knowledge_base import EnrichedIPAsset
+from app.schemas.requirements import RequirementsAnalysisResult
+
+_KB_PATH = Path(__file__).resolve().parents[1] / "data" / "reference_ic_kb.json"
+
+
+def _load_reference_kb() -> list[dict]:
+    if not _KB_PATH.exists():
+        return []
+    return json.loads(_KB_PATH.read_text(encoding="utf-8"))
+
+
+def get_ip_asset(design_id: str) -> Optional[EnrichedIPAsset]:
+    """Return a validated EnrichedIPAsset by ID (e.g. 'IC01'), or None."""
+    for item in _load_reference_kb():
+        if item.get("design_id") == design_id:
+            return EnrichedIPAsset.model_validate(item)
+    return None
+
+
+def search_knowledge_base(
+    db: Session,
+    reqs: Optional[RequirementsAnalysisResult] = None,
+    query_text: str = "",
+    exclude_design_id: Optional[str] = None,
+) -> IPReuseDecision:
+    """Search persisted designs in SQLite for reusable IP/IC blocks and rank matches."""
+    candidates = db.query(Design).all()
+    matches: list[KnowledgeBaseMatch] = []
+
+    target_ctype = (reqs.circuit_type or "").lower() if reqs else query_text.lower()
+    target_pdk = (reqs.pdk_name or "").lower() if reqs else ""
+    target_vdd = (reqs.supply_voltage or "").lower() if reqs else ""
+
+    for d in candidates:
+        if exclude_design_id and d.id == exclude_design_id:
+            continue
+
+        d_ctype = (d.circuit_type or "").lower()
+        d_name = (d.design_name or "").lower()
+        d_reqs = d.requirements_json or {}
+        d_pdk = str(d_reqs.get("pdk_name") or "").lower()
+        d_vdd = str(d_reqs.get("supply_voltage") or "").lower()
+
+        score = 0.0
+        reusable: list[str] = []
+        mods: list[str] = []
+        gaps: list[str] = []
+
+        if target_ctype and (target_ctype in d_ctype or d_ctype in target_ctype or target_ctype in d_name):
+            score += 0.5
+        elif any(tok in d_ctype or tok in d_name for tok in ("amp", "ota", "ctle", "ldo", "bandgap") if tok in query_text.lower()):
+            score += 0.4
+
+        if score == 0.0:
+            continue
+
+        if target_pdk and d_pdk:
+            if target_pdk == d_pdk:
+                score += 0.25
+            else:
+                gaps.append(f"PDK mismatch: existing is {d_pdk}, requested is {target_pdk}.")
+                mods.append("Port devices to target PDK.")
+
+        if target_vdd and d_vdd:
+            if target_vdd == d_vdd:
+                score += 0.15
+            else:
+                gaps.append(f"Supply mismatch: existing is {d_vdd}, requested is {target_vdd}.")
+                mods.append("Re-size bias and headroom for target supply.")
+
+        arch = d.architecture_json or {}
+        if arch.get("blocks"):
+            reusable.extend(b["name"] for b in arch["blocks"][:4] if isinstance(b, dict) and "name" in b)
+        if arch.get("sub_cells"):
+            reusable.extend(s["name"] for s in arch["sub_cells"][:3] if isinstance(s, dict) and "name" in s)
+
+        verif = d.verification_json or {}
+        if verif.get("signoff_ready"):
+            score += 0.1
+            ev = "signoff_ready"
+        elif (d.schematic_json or {}).get("approved"):
+            ev = "schematic_approved"
+        elif arch.get("approved"):
+            ev = "architecture_approved"
+        else:
+            ev = "unverified"
+            gaps.append("Existing design has not completed verification.")
+
+        matches.append(
+            KnowledgeBaseMatch(
+                design_id=d.id,
+                design_name=d.design_name,
+                circuit_type=d.circuit_type,
+                pdk_name=d_reqs.get("pdk_name"),
+                supply_voltage=d_reqs.get("supply_voltage"),
+                similarity_score=round(min(score, 1.0), 2),
+                reusable_blocks=reusable,
+                required_modifications=mods,
+                compatibility_gaps=gaps,
+                verification_evidence=ev,
+            )
+        )
+
+    for ref in _load_reference_kb():
+        r_ctype = ref["circuit_type"].lower()
+        r_name = ref["design_name"].lower()
+        if target_ctype and (target_ctype in r_ctype or r_ctype in target_ctype or target_ctype in r_name):
+            score = 0.65
+        elif any(tok in r_ctype or tok in r_name for tok in ("amp", "op-amp", "ctle", "comparator", "oscillator", "mirror") if tok in query_text.lower()):
+            score = 0.55
+        else:
+            continue
+
+        gaps = [f"Reference uses {ref['pdk_name']} (educational Level 1); {ref['checks_still_required']}"]
+        matches.append(
+            KnowledgeBaseMatch(
+                design_id=ref["design_id"],
+                design_name=f"{ref['design_name']} (PDF pp. {ref['pages'][0]}-{ref['pages'][-1]})",
+                circuit_type=ref["circuit_type"],
+                pdk_name=ref["pdk_name"],
+                supply_voltage=ref["supply_voltage"],
+                similarity_score=score,
+                reusable_blocks=ref["reusable_blocks"],
+                required_modifications=[ref["design_rules"]],
+                compatibility_gaps=gaps,
+                verification_evidence=ref["verification_evidence"],
+            )
+        )
+
+    matches.sort(key=lambda m: m.similarity_score, reverse=True)
+
+    if not matches:
+        return IPReuseDecision(
+            decision="NEW_DESIGN",
+            rationale="No matching reusable IP found in the knowledge base; recommending a new design.",
+            matches=[],
+        )
+
+    best = matches[0]
+    if best.similarity_score >= 0.85 and not best.compatibility_gaps and best.verification_evidence == "signoff_ready":
+        return IPReuseDecision(
+            decision="REUSE",
+            rationale=f"Design '{best.design_name}' matches topology, PDK, and supply with verified signoff.",
+            recommended_source_design_id=best.design_id,
+            matches=matches,
+        )
+
+    return IPReuseDecision(
+        decision="MODIFY",
+        rationale=f"Found similar IP '{best.design_name}' (score {best.similarity_score}); recommend deriving a modified revision to address: {', '.join(best.compatibility_gaps) or 'sizing/verification'}.",
+        recommended_source_design_id=best.design_id,
+        matches=matches,
+    )

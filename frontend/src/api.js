@@ -229,3 +229,40 @@ export function getArtifacts(designId) {
 export function getEngineeringReport(designId) {
   return request(`/designs/${designId}/report`);
 }
+
+export function sendChatMessage(message, designId = null) {
+  return request("/chat", {
+    method: "POST",
+    body: JSON.stringify({ message, design_id: designId, use_llm: true }),
+  });
+}
+
+export function getKnowledgeBaseAsset(designId) {
+  return request(`/knowledge-base/assets/${designId}`);
+}
+
+export function listProjects() {
+  return request("/projects");
+}
+
+export function createProject(name, pdkName = null) {
+  return request("/projects", {
+    method: "POST",
+    body: JSON.stringify({ name, pdk_name: pdkName }),
+  });
+}
+
+export function listProjectDesigns(projectId) {
+  return request(`/projects/${projectId}/designs`);
+}
+
+export function createDesign(projectId, designName, circuitType = "analog") {
+  return request(`/projects/${projectId}/designs`, {
+    method: "POST",
+    body: JSON.stringify({ design_name: designName, circuit_type: circuitType }),
+  });
+}
+
+export function searchKnowledgeBase(query) {
+  return request(`/knowledge-base/search?q=${encodeURIComponent(query || "")}`);
+}

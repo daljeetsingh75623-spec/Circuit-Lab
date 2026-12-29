@@ -1,0 +1,240 @@
+[
+  {
+    "design_id": "IC01",
+    "design_name": "Miller-compensated CMOS op-amp",
+    "circuit_type": "Op-Amp",
+    "supply_voltage": "1.8 V",
+    "pdk_name": "generic_level1",
+    "pages": [1, 2, 3],
+    "reusable_blocks": [
+      "Differential input pair (M1/M2)",
+      "Current mirror load (M3/M4)",
+      "Common-source output stage (M6/M7)",
+      "Miller compensation (Cc=2pF)"
+    ],
+    "design_rules": "Match M1/M2 and M3/M4 within each pair. M7 has twice the width of M5. Preserve feedback polarity when editing the input pair.",
+    "checks_still_required": "A settled step does not establish phase margin. Check loop gain, slew rate, input common-mode range, load variation and power before reuse.",
+    "verification_evidence": "ngspice_baseline_pass (IC01-01..IC01-04)",
+    "extraction_status": "requires_engineer_review",
+    "artifact_status": {
+      "schematic_image": "not_extracted",
+      "netlist": "verified",
+      "components_and_nets": "verified",
+      "simulation_waveforms": "not_extracted",
+      "measurement_criteria": "verified"
+    },
+    "functional_description": "Analog gain / unity buffer. M1 and M2 steer the tail current. M3 and M4 convert it to a single-ended signal at x. M6 and M7 drive OUT. Cc feeds the output back to x for frequency compensation.",
+    "architecture": {
+      "topology": "Two-stage Miller-compensated CMOS op-amp in unity-gain feedback",
+      "input_stage": "NMOS differential pair (M1, M2)",
+      "output_stage": "Common-source PMOS/NMOS stage (M6, M7)",
+      "feedback": "Unity feedback (OUT to M1 gate) + Miller Cc (x to out)"
+    },
+    "components": [
+      {"ref_des": "M1", "component_type": "nmos", "model": "N", "parameters": {"W": "10u", "L": "0.5u"}, "pins": {"D": "a", "G": "out", "S": "tail", "B": "0"}, "source_page": 2},
+      {"ref_des": "M2", "component_type": "nmos", "model": "N", "parameters": {"W": "10u", "L": "0.5u"}, "pins": {"D": "x", "G": "in", "S": "tail", "B": "0"}, "source_page": 2},
+      {"ref_des": "M3", "component_type": "pmos", "model": "P", "parameters": {"W": "20u", "L": "0.5u"}, "pins": {"D": "a", "G": "a", "S": "vdd", "B": "vdd"}, "source_page": 2},
+      {"ref_des": "M4", "component_type": "pmos", "model": "P", "parameters": {"W": "20u", "L": "0.5u"}, "pins": {"D": "x", "G": "a", "S": "vdd", "B": "vdd"}, "source_page": 2},
+      {"ref_des": "M5", "component_type": "nmos", "model": "N", "parameters": {"W": "10u", "L": "0.5u"}, "pins": {"D": "tail", "G": "b", "S": "0", "B": "0"}, "source_page": 2},
+      {"ref_des": "M6", "component_type": "pmos", "model": "P", "parameters": {"W": "80u", "L": "0.5u"}, "pins": {"D": "out", "G": "x", "S": "vdd", "B": "vdd"}, "source_page": 2},
+      {"ref_des": "M7", "component_type": "nmos", "model": "N", "parameters": {"W": "20u", "L": "0.5u"}, "pins": {"D": "out", "G": "b", "S": "0", "B": "0"}, "source_page": 2},
+      {"ref_des": "M8", "component_type": "nmos", "model": "N", "parameters": {"W": "5u", "L": "0.5u"}, "pins": {"D": "b", "G": "b", "S": "0", "B": "0"}, "source_page": 2},
+      {"ref_des": "Iref", "component_type": "current_source", "parameters": {"I": "20u"}, "pins": {"P": "vdd", "N": "b"}, "source_page": 2},
+      {"ref_des": "Cc", "component_type": "capacitor", "parameters": {"C": "2p"}, "pins": {"A": "x", "B": "out"}, "source_page": 2},
+      {"ref_des": "Cl", "component_type": "capacitor", "parameters": {"C": "2p"}, "pins": {"A": "out", "B": "0"}, "source_page": 2}
+    ],
+    "nets": ["vdd", "0", "in", "out", "a", "b", "x", "tail"],
+    "spice_netlist": {
+      "filename": "IC01.cir",
+      "extraction_status": "verified",
+      "raw_text": "IC01 Miller-compensated CMOS op-amp\nVdd vdd 0 1.8\n.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)\n.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)\n.temp 27\nM1 a out tail 0 N W=10u L=0.5u\nM2 x in tail 0 N W=10u L=0.5u\nM3 a a vdd vdd P W=20u L=0.5u\nM4 x a vdd vdd P W=20u L=0.5u\nM5 tail b 0 0 N W=10u L=0.5u\nM6 out x vdd vdd P W=80u L=0.5u\nM7 out b 0 0 N W=20u L=0.5u\nM8 b b 0 0 N W=5u L=0.5u\nIref vdd b 20u\nCc x out 2p\nCl out 0 2p\nVin in 0 PULSE(0.9 0.92 100n 2n 2n 500n 1u)\n.tran 1n 500n\n.print tran v(in) v(out)\n.end",
+      "models": ["N (NMOS level=1 vto=0.42 kp=200u lambda=0.04)", "P (PMOS level=1 vto=-0.42 kp=100u lambda=0.04)"],
+      "analysis_cmd": ".tran 1n 500n",
+      "source_page": 2
+    },
+    "simulation_conditions": {"supply_v": 1.8, "temp_c": 27, "simulator": "ngspice", "sample_count": 514},
+    "measurements_and_criteria": [
+      {"case_id": "IC01-01", "measurement": "OUT at 90 ns", "criterion": "0.900 V +/- 1 mV", "simulated": "0.899999 V", "result": "PASS", "source_page": 3},
+      {"case_id": "IC01-02", "measurement": "Peak above 0.920 V", "criterion": "Below 1 mV", "simulated": "0.452 mV", "result": "PASS", "source_page": 3},
+      {"case_id": "IC01-03", "measurement": "Max error, 200 to 500 ns", "criterion": "At most 100 uV", "simulated": "1.16 uV", "result": "PASS", "source_page": 3},
+      {"case_id": "IC01-04", "measurement": "OUT at 500 ns", "criterion": "0.920 V +/- 1 mV", "simulated": "0.919999 V", "result": "PASS", "source_page": 3}
+    ],
+    "limitations": [
+      "A settled step does not establish phase margin.",
+      "Generic Level 1 MOS models at 27 C; educational design only, not foundry-qualified."
+    ],
+    "independently_reproduced": false
+  },
+  {
+    "design_id": "IC02",
+    "design_name": "Differential CTLE",
+    "circuit_type": "Differential CTLE",
+    "supply_voltage": "1.8 V",
+    "pdk_name": "generic_level1",
+    "pages": [4, 5, 6],
+    "reusable_blocks": [
+      "NMOS differential pair (M1/M2)",
+      "Tail current sinks (M3/M4/M5)",
+      "RC source degeneration (Rs=1k, Cs=2pF)",
+      "Resistive loads (Rp/Rn=4k)"
+    ],
+    "design_rules": "Keep the two loads equal. For one shared bridge the approximate zero is 1/(2 pi Rs Cs), or 79.6 MHz.",
+    "checks_still_required": "Combine the response with channel data. Verify noise, swing and eye opening before claiming a usable data rate.",
+    "verification_evidence": "ngspice_baseline_pass (IC02-01..IC02-04: 9.82 dB @ 1 MHz, peak 13.45 dB @ 354.8 MHz)",
+    "extraction_status": "requires_engineer_review",
+    "artifact_status": {
+      "schematic_image": "not_extracted",
+      "netlist": "verified",
+      "components_and_nets": "verified",
+      "simulation_waveforms": "not_extracted",
+      "measurement_criteria": "verified"
+    },
+    "functional_description": "Wireline receiver / linear equalizer. M1 and M2 convert input voltage to current. The shared Rs and Cs bridge weakens source degeneration at higher frequencies. Rp and Rn convert current back to voltage. Cp and Cn limit high-frequency gain.",
+    "nets": ["vdd", "0", "ip", "im", "sp", "sm", "op", "on", "b"],
+    "spice_netlist": {
+      "filename": "IC02.cir",
+      "extraction_status": "verified",
+      "raw_text": "IC02 Differential CTLE\nVdd vdd 0 1.8\n.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)\n.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)\n.temp 27\nM1 on ip sp 0 N W=20u L=0.5u\nM2 op im sm 0 N W=20u L=0.5u\nM3 sp b 0 0 N W=10u L=0.5u\nM4 sm b 0 0 N W=10u L=0.5u\nM5 b b 0 0 N W=10u L=0.5u\nIref vdd b 100u\nRp vdd op 4k\nRn vdd on 4k\nRs sp sm 1k\nCs sp sm 2p\nCp op 0 30f\nCn on 0 30f\nVp ip 0 DC 1 AC 0.5\nVm im 0 DC 1 AC 0.5 180\n.ac dec 40 1meg 10gig\n.print ac vdb(op,on)\n.end",
+      "models": ["N (NMOS level=1)"],
+      "analysis_cmd": ".ac dec 40 1meg 10gig",
+      "source_page": 5
+    },
+    "simulation_conditions": {"supply_v": 1.8, "temp_c": 27, "simulator": "ngspice", "sample_count": 161},
+    "measurements_and_criteria": [
+      {"case_id": "IC02-01", "measurement": "Gain at 1 MHz", "criterion": "9 to 11 dB", "simulated": "9.82 dB", "result": "PASS", "source_page": 6},
+      {"case_id": "IC02-02", "measurement": "Peak minus 1 MHz gain", "criterion": "At least 3 dB", "simulated": "3.63 dB", "result": "PASS", "source_page": 6},
+      {"case_id": "IC02-03", "measurement": "Sampled peak frequency", "criterion": "100 to 600 MHz", "simulated": "354.81 MHz", "result": "PASS", "source_page": 6},
+      {"case_id": "IC02-04", "measurement": "Gain at 10 GHz", "criterion": "Below 0 dB", "simulated": "-3.41 dB", "result": "PASS", "source_page": 6}
+    ],
+    "limitations": ["Generic Level 1 MOS models at 27 C; educational design only."],
+    "independently_reproduced": false
+  },
+  {
+    "design_id": "IC03",
+    "design_name": "StrongARM dynamic comparator",
+    "circuit_type": "Comparator",
+    "supply_voltage": "1.8 V",
+    "pdk_name": "generic_level1",
+    "pages": [7, 8, 9],
+    "reusable_blocks": [
+      "Clocked tail switch (M11)",
+      "Input pair (M1/M2)",
+      "Cross-coupled latch (M3-M6)",
+      "Precharge switches (M7-M10)"
+    ],
+    "design_rules": "Match input devices and loads. Keep parasitics on Q and QB balanced. Sample only after evaluation and before reset.",
+    "checks_still_required": "Check offset, kickback, minimum resolvable input and metastability across mismatch and clock timing.",
+    "verification_evidence": "ngspice_baseline_pass (IC03-01..IC03-04)",
+    "extraction_status": "requires_engineer_review",
+    "artifact_status": {
+      "schematic_image": "not_extracted",
+      "netlist": "verified",
+      "components_and_nets": "partially_extracted",
+      "simulation_waveforms": "not_extracted",
+      "measurement_criteria": "verified"
+    },
+    "functional_description": "Data conversion / clocked latch. M7 through M10 precharge internal nodes and outputs while CLK is low. Rising CLK turns on M11.",
+    "nets": ["vdd", "0", "ip", "im", "clk", "a", "b", "q", "qb", "t"],
+    "spice_netlist": {
+      "filename": "IC03.cir",
+      "extraction_status": "verified",
+      "raw_text": "IC03 StrongARM dynamic comparator\nVdd vdd 0 1.8\n.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)\n.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)\n.temp 27\nM1 a ip t 0 N W=5u L=0.5u\nM2 b im t 0 N W=5u L=0.5u\nM3 q qb a 0 N W=4u L=0.5u\nM4 qb q b 0 N W=4u L=0.5u\nM5 q qb vdd vdd P W=8u L=0.5u\nM6 qb q vdd vdd P W=8u L=0.5u\nM7 a clk vdd vdd P W=3u L=0.5u\nM8 b clk vdd vdd P W=3u L=0.5u\nM9 q clk vdd vdd P W=3u L=0.5u\nM10 qb clk vdd vdd P W=3u L=0.5u\nM11 t clk 0 0 N W=10u L=0.5u\nCa a 0 15f\nCb b 0 15f\nCq q 0 30f\nCqb qb 0 30f\nCt t 0 5f\nVclk clk 0 PULSE(0 1.8 2n 50p 50p 4n 10n)\nVp ip 0 PULSE(0.91 0.89 8n 50p 50p 10n 20n)\nVm im 0 0.9\n.tran 10p 17n\n.print tran v(clk) v(q) v(qb)\n.end",
+      "models": ["N (NMOS level=1)", "P (PMOS level=1)"],
+      "analysis_cmd": ".tran 10p 17n",
+      "source_page": 8
+    },
+    "simulation_conditions": {"supply_v": 1.8, "temp_c": 27, "simulator": "ngspice", "sample_count": 1738},
+    "measurements_and_criteria": [
+      {"case_id": "IC03-01", "measurement": "Q and QB at 1 ns", "criterion": "High / High", "simulated": "1.800 V / 1.800 V", "result": "PASS", "source_page": 9},
+      {"case_id": "IC03-02", "measurement": "Q and QB at 5 ns", "criterion": "Low / High", "simulated": "0.000 V / 1.800 V", "result": "PASS", "source_page": 9},
+      {"case_id": "IC03-03", "measurement": "Q and QB at 10 ns", "criterion": "High / High", "simulated": "1.800 V / 1.800 V", "result": "PASS", "source_page": 9},
+      {"case_id": "IC03-04", "measurement": "Q and QB at 15 ns", "criterion": "High / Low", "simulated": "1.800 V / 0.000 V", "result": "PASS", "source_page": 9}
+    ],
+    "limitations": ["Tests two polarities only; offset, kickback, and metastability not verified."],
+    "independently_reproduced": false
+  },
+  {
+    "design_id": "IC04",
+    "design_name": "Five-stage CMOS ring oscillator",
+    "circuit_type": "Ring Oscillator",
+    "supply_voltage": "1.8 V",
+    "pdk_name": "generic_level1",
+    "pages": [10, 11, 12],
+    "reusable_blocks": [
+      "5x CMOS inverter stages (M1-M10)",
+      "100 fF stage load capacitors (C1-C5)"
+    ],
+    "design_rules": "Keep an odd stage count for this inverter ring. Estimate delay with td = 1/(2 N f).",
+    "checks_still_required": "Repeat with smaller transient steps, realistic loads and device parasitics. Seeded oscillation does not demonstrate natural startup or jitter.",
+    "verification_evidence": "ngspice_baseline_pass (IC04-01..IC04-04: 460.34 MHz)",
+    "extraction_status": "requires_engineer_review",
+    "artifact_status": {
+      "schematic_image": "not_extracted",
+      "netlist": "verified",
+      "components_and_nets": "partially_extracted",
+      "simulation_waveforms": "not_extracted",
+      "measurement_criteria": "verified"
+    },
+    "functional_description": "Timing / free-running oscillator. Five CMOS inverters form a loop.",
+    "nets": ["vdd", "0", "n1", "n2", "n3", "n4", "n5"],
+    "spice_netlist": {
+      "filename": "IC04.cir",
+      "extraction_status": "verified",
+      "raw_text": "IC04 Five-stage CMOS ring oscillator\nVdd vdd 0 1.8\n.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)\n.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)\n.temp 27\nM1 n1 n5 vdd vdd P W=4u L=0.5u\nM2 n1 n5 0 0 N W=2u L=0.5u\nM3 n2 n1 vdd vdd P W=4u L=0.5u\nM4 n2 n1 0 0 N W=2u L=0.5u\nM5 n3 n2 vdd vdd P W=4u L=0.5u\nM6 n3 n2 0 0 N W=2u L=0.5u\nM7 n4 n3 vdd vdd P W=4u L=0.5u\nM8 n4 n3 0 0 N W=2u L=0.5u\nM9 n5 n4 vdd vdd P W=4u L=0.5u\nM10 n5 n4 0 0 N W=2u L=0.5u\nC1 n1 0 100f\nC2 n2 0 100f\nC3 n3 0 100f\nC4 n4 0 100f\nC5 n5 0 100f\n.ic v(n1)=0 v(n2)=1.8 v(n3)=0 v(n4)=1.8 v(n5)=0\n.tran 5p 10n uic\n.print tran v(n1) v(n2)\n.end",
+      "models": ["N (NMOS level=1)", "P (PMOS level=1)"],
+      "analysis_cmd": ".tran 5p 10n uic",
+      "source_page": 11
+    },
+    "simulation_conditions": {"supply_v": 1.8, "temp_c": 27, "simulator": "ngspice", "sample_count": 2011},
+    "measurements_and_criteria": [
+      {"case_id": "IC04-01", "measurement": "Complete periods after 2 ns", "criterion": "At least 3", "simulated": "3", "result": "PASS", "source_page": 12},
+      {"case_id": "IC04-02", "measurement": "Minimum N1 after 2 ns", "criterion": "Below 0.1 V", "simulated": "0.00029 V", "result": "PASS", "source_page": 12},
+      {"case_id": "IC04-03", "measurement": "Maximum N1 after 2 ns", "criterion": "Above 1.7 V", "simulated": "1.79971 V", "result": "PASS", "source_page": 12},
+      {"case_id": "IC04-04", "measurement": "Mean oscillation frequency", "criterion": "400 to 500 MHz", "simulated": "460.34 MHz", "result": "PASS", "source_page": 12}
+    ],
+    "limitations": ["Seeded oscillation via .ic does not demonstrate natural startup or jitter."],
+    "independently_reproduced": false
+  },
+  {
+    "design_id": "IC05",
+    "design_name": "Cascode current mirror",
+    "circuit_type": "Current Mirror",
+    "supply_voltage": "1.8 V",
+    "pdk_name": "generic_level1",
+    "pages": [13, 14, 15],
+    "reusable_blocks": [
+      "Diode-connected reference stack (M1/M2)",
+      "Cascoded output sink (M3/M4)"
+    ],
+    "design_rules": "Match M1 to M3 and M2 to M4. Keep both output devices in saturation for high output resistance.",
+    "checks_still_required": "Check device headroom, output resistance and mismatch. A real reference generator must supply Iref across operating conditions.",
+    "verification_evidence": "ngspice_baseline_pass (IC05-01..IC05-04: 50.004 uA @ 1.8 V)",
+    "extraction_status": "requires_engineer_review",
+    "artifact_status": {
+      "schematic_image": "not_extracted",
+      "netlist": "verified",
+      "components_and_nets": "partially_extracted",
+      "simulation_waveforms": "not_extracted",
+      "measurement_criteria": "verified"
+    },
+    "functional_description": "Bias generation / cascoded sink. Diode-connected M1 and M2 establish gate biases b and c. M3 copies the reference current. M4 isolates internal node x.",
+    "nets": ["vdd", "0", "b", "c", "x", "out"],
+    "spice_netlist": {
+      "filename": "IC05.cir",
+      "extraction_status": "verified",
+      "raw_text": "IC05 Cascode current mirror\nVdd vdd 0 1.8\n.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)\n.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)\n.temp 27\nM1 b b 0 0 N W=10u L=0.5u\nM2 c c b 0 N W=10u L=0.5u\nM3 x b 0 0 N W=10u L=0.5u\nM4 out c x 0 N W=10u L=0.5u\nIref vdd c 50u\nVtest out 0 0\n.dc Vtest 0 1.8 0.01\n.print dc i(Vtest) v(x)\n.end",
+      "models": ["N (NMOS level=1)"],
+      "analysis_cmd": ".dc Vtest 0 1.8 0.01",
+      "source_page": 14
+    },
+    "simulation_conditions": {"supply_v": 1.8, "temp_c": 27, "simulator": "ngspice", "sample_count": 181},
+    "measurements_and_criteria": [
+      {"case_id": "IC05-01", "measurement": "Sink at 0 V", "criterion": "Magnitude below 1 uA", "simulated": "0.0000 uA", "result": "PASS", "source_page": 15},
+      {"case_id": "IC05-02", "measurement": "First point within 1%", "criterion": "At or below 0.5 V", "simulated": "0.36 V", "result": "PASS", "source_page": 15},
+      {"case_id": "IC05-03", "measurement": "Worst error from 0.8 to 1.8 V", "criterion": "At most 1% of 50 uA", "simulated": "0.0075%", "result": "PASS", "source_page": 15},
+      {"case_id": "IC05-04", "measurement": "Sink at 1.8 V", "criterion": "49.5 to 50.5 uA", "simulated": "50.0038 uA", "result": "PASS", "source_page": 15}
+    ],
+    "limitations": ["Current accuracy alone cannot confirm saturation; ideal Iref used."],
+    "independently_reproduced": false
+  }
+]
