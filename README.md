@@ -1,8 +1,14 @@
-﻿# Circuit Lab frontend
+﻿# Circuit Lab
+
+- frontend/ contains the React app, Vite configuration and browser tests.
+- backend/ is reserved for API and engineering services.
+
+## Run the frontend
 
 Circuit Lab uses React, JavaScript and Vite. Install Node.js 22.12 or newer with npm. In the project folder, run
 
 ```sh
+cd frontend
 npm ci
 npm run dev
 ```
@@ -24,6 +30,8 @@ Run `npx playwright install chromium` once and then `npm test`. To use an instal
 5. Use the Circuit Lab logo to return home. The op-amp example demonstrates transistor edits, illustrative simulation, optimisation and revisions.
 
 ## Source guide
+
+All paths below are relative to frontend/.
 
 - The three HTML entries share `src/main.jsx` for navigation and project state.
 - `src/ui.jsx` contains shared controls and theme handling. `src/Chip.jsx` draws the animated chip.
