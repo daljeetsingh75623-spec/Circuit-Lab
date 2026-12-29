@@ -1,6 +1,27 @@
 import { useState, useRef, useEffect } from "react";
 import { Header, Icon } from "./ui";
 import {
+  ensureBackendDesign,
+  analyzeRequirements,
+  getRequirements,
+  updateRequirements,
+  approveRequirements,
+  generateArchitecture,
+  getArchitecture,
+  updateArchitecture,
+  approveArchitecture,
+  generateSchematic,
+  getSchematic,
+  updateSchematic,
+  approveSchematic,
+  getNetlist,
+  generateSizing,
+  getSizing,
+  optimizeSizing,
+  applySizing,
+  rejectSizing,
+} from "./api";
+import {
   projects,
   seed,
   parseDesign,
@@ -327,6 +348,244 @@ export function Review() {
     clearThread();
     location.replace("./#studio");
   }
+  const [analysis, setAnalysis] = useState(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [architecture, setArchitecture] = useState(null);
+  const [generatingArch, setGeneratingArch] = useState(false);
+  const [schematic, setSchematic] = useState(null);
+  const [generatingSch, setGeneratingSch] = useState(false);
+  const [selectedCompId, setSelectedCompId] = useState(null);
+  const [netlistText, setNetlistText] = useState("");
+  const [sizing, setSizing] = useState(null);
+  const [generatingSizing, setGeneratingSizing] = useState(false);
+  const [apiError, setApiError] = useState("");
+  const [designId, setDesignId] = useState(
+    () => sessionStorage.circuitLabDesignId || null,
+  );
+
+  useEffect(() => {
+    const existingId = sessionStorage.circuitLabDesignId;
+    if (!existingId) return;
+    getRequirements(existingId)
+      .then((res) => {
+        if (res?.requirements) setAnalysis(res.requirements);
+      })
+      .catch(() => {});
+    getArchitecture(existingId)
+      .then((res) => {
+        if (res?.architecture) setArchitecture(res.architecture);
+      })
+      .catch(() => {});
+    getSchematic(existingId)
+      .then((res) => {
+        if (res?.schematic) setSchematic(res.schematic);
+      })
+      .catch(() => {});
+    getSizing(existingId)
+      .then((res) => {
+        if (res?.sizing) setSizing(res.sizing);
+      })
+      .catch(() => {});
+  }, []);
+
+  async function runAnalysis() {
+    setAnalyzing(true);
+    setApiError("");
+    try {
+      const id =
+        designId ||
+        (await ensureBackendDesign(
+          eq ? "Differential CTLE" : "Circuit Design",
+          eq ? "CTLE" : "analog",
+        ));
+      setDesignId(id);
+      const res = await analyzeRequirements(id, text);
+      setAnalysis(res.requirements);
+    } catch (err) {
+      setApiError(err.message || "Backend analysis failed.");
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  async function saveEdits() {
+    if (!designId || !analysis) return;
+    setApiError("");
+    try {
+      const res = await updateRequirements(designId, {
+        circuit_type: analysis.circuit_type,
+        pdk_name: analysis.pdk_name,
+        supply_voltage: analysis.supply_voltage,
+        clarification_questions: analysis.clarification_questions,
+      });
+      setAnalysis(res.requirements);
+    } catch (err) {
+      setApiError(err.message || "Failed to save edits.");
+    }
+  }
+
+  async function approveSpec() {
+    if (!designId) return;
+    setApiError("");
+    try {
+      const res = await approveRequirements(designId);
+      setAnalysis(res.requirements);
+    } catch (err) {
+      setApiError(err.message || "Failed to approve specification.");
+    }
+  }
+
+  async function runArchitectureGen() {
+    if (!designId) return;
+    setGeneratingArch(true);
+    setApiError("");
+    try {
+      const res = await generateArchitecture(designId);
+      setArchitecture(res.architecture);
+    } catch (err) {
+      setApiError(err.message || "Architecture generation failed.");
+    } finally {
+      setGeneratingArch(false);
+    }
+  }
+
+  async function saveArchEdits() {
+    if (!designId || !architecture) return;
+    setApiError("");
+    try {
+      const res = await updateArchitecture(designId, {
+        recommended_topology: architecture.recommended_topology,
+        topology_rationale: architecture.topology_rationale,
+      });
+      setArchitecture(res.architecture);
+    } catch (err) {
+      setApiError(err.message || "Failed to save architecture edits.");
+    }
+  }
+
+  async function approveArch() {
+    if (!designId) return;
+    setApiError("");
+    try {
+      const res = await approveArchitecture(designId);
+      setArchitecture(res.architecture);
+    } catch (err) {
+      setApiError(err.message || "Failed to approve architecture.");
+    }
+  }
+
+  async function runSchematicGen() {
+    if (!designId) return;
+    setGeneratingSch(true);
+    setApiError("");
+    try {
+      const res = await generateSchematic(designId);
+      setSchematic(res.schematic);
+      setSelectedCompId(res.schematic?.components?.[0]?.id || null);
+    } catch (err) {
+      setApiError(err.message || "Schematic generation failed.");
+    } finally {
+      setGeneratingSch(false);
+    }
+  }
+
+  async function saveSchEdits() {
+    if (!designId || !schematic) return;
+    setApiError("");
+    try {
+      const res = await updateSchematic(designId, {
+        components: schematic.components,
+        nets: schematic.nets,
+      });
+      setSchematic(res.schematic);
+    } catch (err) {
+      setApiError(err.message || "Failed to save schematic.");
+    }
+  }
+
+  async function approveSch() {
+    if (!designId) return;
+    setApiError("");
+    try {
+      const res = await approveSchematic(designId);
+      setSchematic(res.schematic);
+    } catch (err) {
+      setApiError(err.message || "Failed to approve schematic.");
+    }
+  }
+
+  async function exportSpice() {
+    if (!designId) return;
+    setApiError("");
+    try {
+      const res = await getNetlist(designId);
+      setNetlistText(res.netlist);
+    } catch (err) {
+      setApiError(err.message || "Failed to export SPICE netlist.");
+    }
+  }
+
+  async function runSizingGen() {
+    if (!designId) return;
+    setGeneratingSizing(true);
+    setApiError("");
+    try {
+      const res = await generateSizing(designId);
+      setSizing(res.sizing);
+    } catch (err) {
+      setApiError(err.message || "Device sizing failed.");
+    } finally {
+      setGeneratingSizing(false);
+    }
+  }
+
+  async function runSweepOpt() {
+    if (!designId) return;
+    setApiError("");
+    try {
+      const res = await optimizeSizing(designId, {
+        objective: { objective: "maximize_bandwidth" },
+        target_component_ref: "M1",
+      });
+      setSizing(res.sizing);
+    } catch (err) {
+      setApiError(err.message || "Optimization failed.");
+    }
+  }
+
+  async function applySizingToSch() {
+    if (!designId) return;
+    setApiError("");
+    try {
+      const res = await applySizing(designId);
+      setSizing(res.sizing);
+      const schRes = await getSchematic(designId);
+      if (schRes?.schematic) setSchematic(schRes.schematic);
+    } catch (err) {
+      setApiError(err.message || "Failed to apply sizing.");
+    }
+  }
+
+  async function rejectSizingProposal() {
+    if (!designId) return;
+    setApiError("");
+    try {
+      const res = await rejectSizing(designId);
+      setSizing(res.sizing);
+    } catch (err) {
+      setApiError(err.message || "Failed to reject sizing.");
+    }
+  }
+
+  function updateQuestionAnswer(qId, answer) {
+    setAnalysis((prev) => ({
+      ...prev,
+      clarification_questions: prev.clarification_questions.map((q) =>
+        q.id === qId ? { ...q, answer } : q,
+      ),
+    }));
+  }
+
   return (
     <>
       <Header />
@@ -376,16 +635,431 @@ export function Review() {
                 <p className="quote">{str}</p>
               </details>
             )}
-            <button
-              className="primary"
-              id="continueDesign"
-              disabled={invalid}
-              onClick={create}
-            >
-              Continue to Design Studio →
-            </button>
+            <div className="flex wrap">
+              <button
+                id="analyzeRequirements"
+                onClick={runAnalysis}
+                disabled={analyzing || !text.trim()}
+              >
+                {analyzing ? "Analyzing..." : "Analyze requirements"}
+              </button>
+              <button
+                className="primary"
+                id="continueDesign"
+                disabled={invalid}
+                onClick={create}
+              >
+                Continue to Design Studio →
+              </button>
+            </div>
           </div>
+          {apiError && <p className="fail">{apiError}</p>}
         </section>
+
+        {analysis && (
+          <section className="card promptCard" aria-label="Extracted requirements">
+            <div className="row">
+              <span className="eyebrow">REQUIREMENTS ANALYSIS</span>
+              <small>
+                {analysis.approved ? "Approved" : "Draft"} · {analysis.extraction_source}
+              </small>
+            </div>
+
+            <div className="flex wrap">
+              <label>
+                Circuit Type
+                <input
+                  value={analysis.circuit_type || ""}
+                  onChange={(e) =>
+                    setAnalysis({ ...analysis, circuit_type: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                PDK
+                <input
+                  value={analysis.pdk_name || ""}
+                  onChange={(e) =>
+                    setAnalysis({ ...analysis, pdk_name: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Supply Voltage
+                <input
+                  value={analysis.supply_voltage || ""}
+                  onChange={(e) =>
+                    setAnalysis({ ...analysis, supply_voltage: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+
+            {analysis.electrical_specifications?.length > 0 && (
+              <div>
+                <h3>Extracted Specifications</h3>
+                <ul>
+                  {analysis.electrical_specifications.map((s, i) => (
+                    <li key={i}>
+                      <strong>{s.name}:</strong> {s.value ?? "Unspecified"}{" "}
+                      {s.unit || ""} {s.ambiguous ? "(Ambiguous)" : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {analysis.missing_parameters?.length > 0 && (
+              <div>
+                <h3>Missing Parameters</h3>
+                <p className="muted">{analysis.missing_parameters.join(", ")}</p>
+              </div>
+            )}
+
+            {analysis.ambiguous_values?.length > 0 && (
+              <div>
+                <h3>Ambiguous Values</h3>
+                <ul>
+                  {analysis.ambiguous_values.map((a, i) => (
+                    <li key={i}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {analysis.pdk_compatibility_questions?.length > 0 && (
+              <div>
+                <h3>PDK Compatibility Questions</h3>
+                <ul>
+                  {analysis.pdk_compatibility_questions.map((q, i) => (
+                    <li key={i}>{q}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {analysis.clarification_questions?.length > 0 && (
+              <div>
+                <h3>Clarification Questions</h3>
+                {analysis.clarification_questions.map((q) => (
+                  <div key={q.id}>
+                    <p>{q.question}</p>
+                    <input
+                      placeholder="Enter answer..."
+                      value={q.answer || ""}
+                      onChange={(e) => updateQuestionAnswer(q.id, e.target.value)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="row">
+              <button onClick={saveEdits}>Save edits & answers</button>
+              <div className="flex wrap">
+                <button className="primary" onClick={approveSpec}>
+                  {analysis.approved ? "Approved ✓" : "Approve specification"}
+                </button>
+                {analysis.approved && (
+                  <button
+                    id="generateArchitecture"
+                    onClick={runArchitectureGen}
+                    disabled={generatingArch}
+                  >
+                    {generatingArch ? "Generating..." : "Generate architecture"}
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {architecture && (
+          <section className="card promptCard" aria-label="Circuit architecture">
+            <div className="row">
+              <span className="eyebrow">CIRCUIT ARCHITECTURE</span>
+              <small>
+                Status: {architecture.status} ·{" "}
+                {architecture.provenance?.extraction_source || "deterministic"}
+              </small>
+            </div>
+
+            <label>
+              Recommended Topology
+              <input
+                value={architecture.recommended_topology || ""}
+                onChange={(e) =>
+                  setArchitecture({
+                    ...architecture,
+                    recommended_topology: e.target.value,
+                  })
+                }
+              />
+            </label>
+            <label>
+              Topology Rationale
+              <textarea
+                value={architecture.topology_rationale || ""}
+                onChange={(e) =>
+                  setArchitecture({
+                    ...architecture,
+                    topology_rationale: e.target.value,
+                  })
+                }
+              />
+            </label>
+
+            {architecture.blocks?.length > 0 && (
+              <div>
+                <h3>Circuit Blocks ({architecture.blocks.length})</h3>
+                <ul>
+                  {architecture.blocks.map((b) => (
+                    <li key={b.id}>
+                      <strong>{b.name}:</strong> {b.role}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {architecture.sub_cells?.length > 0 && (
+              <div>
+                <h3>Sub-cells ({architecture.sub_cells.length})</h3>
+                <ul>
+                  {architecture.sub_cells.map((s) => (
+                    <li key={s.id}>
+                      <strong>{s.name}:</strong> {s.purpose}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {architecture.connections?.length > 0 && (
+              <div>
+                <h3>Block Connectivity</h3>
+                <ul>
+                  {architecture.connections.map((c) => (
+                    <li key={c.id}>
+                      <code>{c.source_block_id}.{c.source_port}</code> →{" "}
+                      <code>{c.destination_block_id}.{c.destination_port}</code> (
+                      {c.signal_name})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {architecture.feasibility_checks?.length > 0 && (
+              <div>
+                <h3>Feasibility Checks</h3>
+                <ul>
+                  {architecture.feasibility_checks.map((f) => (
+                    <li key={f.id}>
+                      <strong>[{f.status}] {f.category}:</strong> {f.summary}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {architecture.alternatives?.length > 0 && (
+              <div>
+                <h3>Alternatives</h3>
+                <ul>
+                  {architecture.alternatives.map((a) => (
+                    <li key={a.id}>
+                      <strong>{a.name}:</strong> {a.summary}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="row">
+              <button onClick={saveArchEdits}>Save architecture edits</button>
+              <div className="flex wrap">
+                <button className="primary" onClick={approveArch}>
+                  {architecture.approved ? "Architecture Approved ✓" : "Approve architecture"}
+                </button>
+                {architecture.approved && (
+                  <button
+                    id="generateSchematic"
+                    onClick={runSchematicGen}
+                    disabled={generatingSch}
+                  >
+                    {generatingSch ? "Generating..." : "Generate schematic"}
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {schematic && (
+          <section className="card promptCard" aria-label="Electrical schematic">
+            <div className="row">
+              <span className="eyebrow">ELECTRICAL SCHEMATIC</span>
+              <small>
+                Rev {schematic.revision} · {schematic.status} · ERC:{" "}
+                {schematic.validation?.valid ? "Valid" : "Errors"}
+              </small>
+            </div>
+
+            <div className="eqDiagram in">
+              <svg viewBox="0 0 600 400" role="img" aria-label="Generated electrical schematic">
+                {schematic.components.map((c) => {
+                  const sel = c.id === selectedCompId;
+                  return (
+                    <g
+                      key={c.id}
+                      onClick={() => setSelectedCompId(c.id)}
+                      style={{ cursor: "pointer" }}
+                    >
+                      <rect
+                        x={c.x}
+                        y={c.y}
+                        width="110"
+                        height="48"
+                        rx="8"
+                        stroke={sel ? "var(--accent, #4f8cff)" : "var(--wire)"}
+                        strokeWidth={sel ? "2.5" : "1.5"}
+                        fill="var(--bg)"
+                      />
+                      <text x={c.x + 55} y={c.y + 20} fontWeight="bold" textAnchor="middle">
+                        {c.ref_des}
+                      </text>
+                      <text x={c.x + 55} y={c.y + 38} fill="var(--sub)" textAnchor="middle" fontSize="11">
+                        {c.component_type}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+
+            {selectedCompId && (() => {
+              const comp = schematic.components.find((c) => c.id === selectedCompId);
+              if (!comp) return null;
+              return (
+                <div>
+                  <h3>Selected Component: {comp.ref_des}</h3>
+                  <label>
+                    Model Name
+                    <input
+                      value={comp.model_name || ""}
+                      placeholder="Unresolved PDK model"
+                      onChange={(e) =>
+                        setSchematic({
+                          ...schematic,
+                          components: schematic.components.map((item) =>
+                            item.id === comp.id
+                              ? { ...item, model_name: e.target.value || null }
+                              : item,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                  <p className="muted">
+                    Pins: {comp.pins.map((p) => `${p.name}→${p.net_id || "NC"}`).join(", ")}
+                  </p>
+                </div>
+              );
+            })()}
+
+            {schematic.cells?.length > 0 && (
+              <div>
+                <h3>Hierarchical Sub-cells ({schematic.cells.length})</h3>
+                <ul>
+                  {schematic.cells.map((cell) => (
+                    <li key={cell.id}>
+                      <strong>{cell.name}</strong> ({cell.components.length} internal components)
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {schematic.unresolved_parameters?.length > 0 && (
+              <div>
+                <h3>Unresolved Parameters ({schematic.unresolved_parameters.length})</h3>
+                <p className="muted">
+                  {schematic.unresolved_parameters
+                    .slice(0, 6)
+                    .map((u) => `${u.ref_des}.${u.parameter_name}`)
+                    .join(", ")}
+                </p>
+              </div>
+            )}
+
+            <div className="row">
+              <button onClick={saveSchEdits}>Save & revalidate</button>
+              <div className="flex wrap">
+                <button onClick={exportSpice}>Export SPICE netlist</button>
+                <button className="primary" onClick={approveSch}>
+                  {schematic.approved ? "Schematic Approved ✓" : "Approve schematic"}
+                </button>
+                {schematic.approved && (
+                  <button
+                    id="generateSizing"
+                    onClick={runSizingGen}
+                    disabled={generatingSizing}
+                  >
+                    {generatingSizing ? "Sizing..." : "Generate device sizing"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {netlistText && (
+              <pre style={{ overflowX: "auto", padding: "12px" }}>{netlistText}</pre>
+            )}
+          </section>
+        )}
+
+        {sizing && (
+          <section className="card promptCard" aria-label="Device sizing">
+            <div className="row">
+              <span className="eyebrow">DEVICE SIZING & OPTIMIZATION</span>
+              <small>
+                Rev {sizing.revision} · {sizing.status} · PDK:{" "}
+                {sizing.pdk_authoritative ? "Validated" : "Unverified"}
+              </small>
+            </div>
+
+            <ul>
+              {sizing.component_sizings.map((cs) => (
+                <li key={cs.component_id}>
+                  <strong>{cs.ref_des}</strong> ({cs.component_type}) —{" "}
+                  <code>[{cs.pdk_validation_status}]</code>{" "}
+                  {JSON.stringify(cs.proposed_parameters)} ·{" "}
+                  <span className="muted">{cs.explanation}</span>
+                </li>
+              ))}
+            </ul>
+
+            {sizing.optimization_runs?.length > 0 && (
+              <div>
+                <h3>Optimization Runs ({sizing.optimization_runs.length})</h3>
+                <p className="muted">
+                  Latest: {sizing.optimization_runs[sizing.optimization_runs.length - 1].objective} (
+                  {sizing.optimization_runs[sizing.optimization_runs.length - 1].method})
+                </p>
+              </div>
+            )}
+
+            <div className="row">
+              <button onClick={runSweepOpt}>Run W sweep optimization</button>
+              <div className="flex wrap">
+                <button onClick={rejectSizingProposal}>Reject sizing</button>
+                <button className="primary" onClick={applySizingToSch}>
+                  {sizing.status === "applied" ? "Applied ✓" : "Apply to schematic"}
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
       </main>
     </>
   );

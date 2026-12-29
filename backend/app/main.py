@@ -1,0 +1,67 @@
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.routes import agents, architecture, designs, health, projects, requirements, schematic, sizing
+from app.core.config import settings
+from app.core.database import SessionLocal
+from app.models.agent_run import AgentRun
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
+    docs_url="/docs",
+    redoc_url="/redoc",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(health.router, prefix=settings.API_PREFIX)
+app.include_router(projects.router, prefix=settings.API_PREFIX)
+app.include_router(designs.router, prefix=settings.API_PREFIX)
+app.include_router(agents.router, prefix=settings.API_PREFIX)
+app.include_router(requirements.router, prefix=settings.API_PREFIX)
+app.include_router(architecture.router, prefix=settings.API_PREFIX)
+app.include_router(schematic.router, prefix=settings.API_PREFIX)
+app.include_router(sizing.router, prefix=settings.API_PREFIX)
+
+
+@app.websocket("/ws/agent-runs/{run_id}")
+async def agent_run_progress_ws(websocket: WebSocket, run_id: str) -> None:
+    """WebSocket endpoint for agent run status and progress events."""
+    await websocket.accept()
+    db = SessionLocal()
+    try:
+        run = db.get(AgentRun, run_id)
+        if run is None:
+            await websocket.send_json(
+                {
+                    "run_id": run_id,
+                    "status": "not_found",
+                    "error": f"AgentRun '{run_id}' not found.",
+                }
+            )
+            await websocket.close(code=4404)
+            return
+
+        await websocket.send_json(
+            {
+                "run_id": run.id,
+                "status": run.status,
+                "agent_type": run.agent_type,
+                "error_message": run.error_message,
+            }
+        )
+    finally:
+        db.close()
+
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass

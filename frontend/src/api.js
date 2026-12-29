@@ -1,0 +1,159 @@
+export const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api";
+
+async function request(path, options = {}) {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function ensureBackendDesign(name = "Circuit Lab Project", circuitType = "analog") {
+  const existingId = sessionStorage.circuitLabDesignId;
+  if (existingId) {
+    try {
+      const d = await request(`/designs/${existingId}`);
+      return d.id;
+    } catch {
+      sessionStorage.removeItem("circuitLabDesignId");
+    }
+  }
+  const project = await request("/projects", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  const design = await request(`/projects/${project.id}/designs`, {
+    method: "POST",
+    body: JSON.stringify({ design_name: name, circuit_type: circuitType }),
+  });
+  sessionStorage.circuitLabDesignId = design.id;
+  return design.id;
+}
+
+export function analyzeRequirements(designId, prompt) {
+  return request(`/designs/${designId}/requirements/analyze`, {
+    method: "POST",
+    body: JSON.stringify({ prompt }),
+  });
+}
+
+export function getRequirements(designId) {
+  return request(`/designs/${designId}/requirements`);
+}
+
+export function updateRequirements(designId, updates) {
+  return request(`/designs/${designId}/requirements`, {
+    method: "PUT",
+    body: JSON.stringify(updates),
+  });
+}
+
+export function approveRequirements(designId) {
+  return request(`/designs/${designId}/requirements/approve`, {
+    method: "POST",
+  });
+}
+
+export function generateArchitecture(designId, payload = { use_llm: true }) {
+  return request(`/designs/${designId}/architecture/generate`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getArchitecture(designId) {
+  return request(`/designs/${designId}/architecture`);
+}
+
+export function updateArchitecture(designId, updates) {
+  return request(`/designs/${designId}/architecture`, {
+    method: "PUT",
+    body: JSON.stringify(updates),
+  });
+}
+
+export function approveArchitecture(designId) {
+  return request(`/designs/${designId}/architecture/approve`, {
+    method: "POST",
+  });
+}
+
+export function generateSchematic(designId, payload = { use_llm: true }) {
+  return request(`/designs/${designId}/schematic/generate`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getSchematic(designId) {
+  return request(`/designs/${designId}/schematic`);
+}
+
+export function updateSchematic(designId, updates) {
+  return request(`/designs/${designId}/schematic`, {
+    method: "PUT",
+    body: JSON.stringify(updates),
+  });
+}
+
+export function validateSchematic(designId) {
+  return request(`/designs/${designId}/schematic/validate`, {
+    method: "POST",
+  });
+}
+
+export function approveSchematic(designId) {
+  return request(`/designs/${designId}/schematic/approve`, {
+    method: "POST",
+  });
+}
+
+export function getNetlist(designId) {
+  return request(`/designs/${designId}/schematic/netlist`);
+}
+
+export function generateSizing(designId, payload = { use_llm: true }) {
+  return request(`/designs/${designId}/sizing/generate`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getSizing(designId) {
+  return request(`/designs/${designId}/sizing`);
+}
+
+export function updateSizing(designId, componentSizings) {
+  return request(`/designs/${designId}/sizing`, {
+    method: "PUT",
+    body: JSON.stringify({ component_sizings: componentSizings }),
+  });
+}
+
+export function optimizeSizing(designId, payload) {
+  return request(`/designs/${designId}/sizing/optimize`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function applySizing(designId) {
+  return request(`/designs/${designId}/sizing/apply`, {
+    method: "POST",
+  });
+}
+
+export function rejectSizing(designId) {
+  return request(`/designs/${designId}/sizing/reject`, {
+    method: "POST",
+  });
+}
+
+export function getSizingHistory(designId) {
+  return request(`/designs/${designId}/sizing/history`);
+}
