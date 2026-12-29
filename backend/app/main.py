@@ -1,7 +1,17 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import agents, architecture, designs, health, projects, requirements, schematic, sizing
+from app.api.routes import (
+    agents,
+    architecture,
+    designs,
+    health,
+    projects,
+    requirements,
+    schematic,
+    simulation,
+    sizing,
+)
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.agent_run import AgentRun
@@ -29,6 +39,7 @@ app.include_router(requirements.router, prefix=settings.API_PREFIX)
 app.include_router(architecture.router, prefix=settings.API_PREFIX)
 app.include_router(schematic.router, prefix=settings.API_PREFIX)
 app.include_router(sizing.router, prefix=settings.API_PREFIX)
+app.include_router(simulation.router, prefix=settings.API_PREFIX)
 
 
 @app.websocket("/ws/agent-runs/{run_id}")

@@ -157,3 +157,14 @@ export function rejectSizing(designId) {
 export function getSizingHistory(designId) {
   return request(`/designs/${designId}/sizing/history`);
 }
+
+export function runSimulation(designId, payload = { analyses: ["ac", "transient"] }) {
+  return request(`/designs/${designId}/simulation/run`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getSimulation(designId) {
+  return request(`/designs/${designId}/simulation`);
+}

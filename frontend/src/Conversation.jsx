@@ -20,6 +20,8 @@ import {
   optimizeSizing,
   applySizing,
   rejectSizing,
+  runSimulation,
+  getSimulation,
 } from "./api";
 import {
   projects,
@@ -358,6 +360,8 @@ export function Review() {
   const [netlistText, setNetlistText] = useState("");
   const [sizing, setSizing] = useState(null);
   const [generatingSizing, setGeneratingSizing] = useState(false);
+  const [simulation, setSimulation] = useState(null);
+  const [runningSim, setRunningSim] = useState(false);
   const [apiError, setApiError] = useState("");
   const [designId, setDesignId] = useState(
     () => sessionStorage.circuitLabDesignId || null,
@@ -384,6 +388,11 @@ export function Review() {
     getSizing(existingId)
       .then((res) => {
         if (res?.sizing) setSizing(res.sizing);
+      })
+      .catch(() => {});
+    getSimulation(existingId)
+      .then((res) => {
+        if (res?.simulation) setSimulation(res.simulation);
       })
       .catch(() => {});
   }, []);
@@ -574,6 +583,20 @@ export function Review() {
       setSizing(res.sizing);
     } catch (err) {
       setApiError(err.message || "Failed to reject sizing.");
+    }
+  }
+
+  async function executeSim() {
+    if (!designId) return;
+    setRunningSim(true);
+    setApiError("");
+    try {
+      const res = await runSimulation(designId);
+      setSimulation(res.simulation);
+    } catch (err) {
+      setApiError(err.message || "Simulation failed.");
+    } finally {
+      setRunningSim(false);
     }
   }
 
@@ -1056,8 +1079,39 @@ export function Review() {
                 <button className="primary" onClick={applySizingToSch}>
                   {sizing.status === "applied" ? "Applied ✓" : "Apply to schematic"}
                 </button>
+                {schematic?.approved && (
+                  <button onClick={executeSim} disabled={runningSim}>
+                    {runningSim ? "Running SPICE..." : "Run simulation"}
+                  </button>
+                )}
               </div>
             </div>
+          </section>
+        )}
+
+        {simulation && (
+          <section className="card promptCard" aria-label="Simulation results">
+            <div className="row">
+              <span className="eyebrow">SIMULATION</span>
+              <small>
+                {simulation.simulator_name} · {simulation.status}
+              </small>
+            </div>
+            {simulation.warnings?.length > 0 && (
+              <ul>
+                {simulation.warnings.map((w, i) => (
+                  <li key={i} className="muted">{w}</li>
+                ))}
+              </ul>
+            )}
+            {simulation.testbenches?.map((tb) => (
+              <details key={tb.sim_type}>
+                <summary>
+                  {tb.title} ({tb.ready_to_run ? "Ready" : "Blocked"})
+                </summary>
+                <pre style={{ overflowX: "auto", padding: "12px" }}>{tb.spice_deck}</pre>
+              </details>
+            ))}
           </section>
         )}
       </main>

@@ -43,6 +43,9 @@ class Design(Base):
     sizing_history_json: Mapped[Optional[list[dict[str, Any]]]] = mapped_column(
         JSON, nullable=True
     )
+    simulation_json: Mapped[Optional[dict[str, Any]]] = mapped_column(
+        JSON, nullable=True
+    )
     status: Mapped[str] = mapped_column(
         String(50), nullable=False, default="draft", index=True
     )

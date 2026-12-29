@@ -1,10 +1,3 @@
-from app.agents.base import AgentDescriptor
-from app.schemas.agent import AgentType
+from app.agents.simulation.agent import SIMULATION_AGENT, SimulationAgent
 
-SIMULATION_AGENT = AgentDescriptor(
-    agent_type=AgentType.SIMULATION,
-    name="Simulation Agent",
-    description="Runs SPICE/circuit simulations and extracts performance metrics.",
-    phase="Phase 2+",
-    implemented=False,
-)
+__all__ = ["SIMULATION_AGENT", "SimulationAgent"]
