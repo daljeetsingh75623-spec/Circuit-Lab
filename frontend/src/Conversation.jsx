@@ -250,7 +250,6 @@ export function Chat() {
             <span>Shift + Enter for a new line</span>
           </div>
         </div>
-        {designId && <WorkflowDashboard designId={designId} promptText={text} />}
       </main>
     </>
   );
