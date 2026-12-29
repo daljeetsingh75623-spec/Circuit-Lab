@@ -1,9 +1,61 @@
+from app.schemas.simulation import SimulationRunResult
 from app.schemas.sizing import (
     OptimizationObjective,
     OptimizationRun,
     ParameterSweep,
     SizingResult,
 )
+
+
+def evaluate_simulation_feedback(
+    sizing: SizingResult,
+    sim_result: SimulationRunResult,
+    target_min_gain_db: float | None = None,
+    target_component_ref: str = "M1",
+) -> OptimizationRun:
+    """Compare measured SPICE metrics against targets and propose W/L adjustments."""
+    target = next(
+        (c for c in sizing.component_sizings if c.ref_des == target_component_ref),
+        None,
+    )
+    current_w = target.proposed_parameters.get("W") if target else None
+
+    if sim_result.status != "completed" or not sim_result.metrics:
+        return OptimizationRun(
+            objective="simulation_feedback",
+            method="ngspice_closed_loop",
+            initial_parameters={"ref_des": target_component_ref, "W": current_w},
+            proposed_parameters={"ref_des": target_component_ref, "W": current_w},
+            converged=False,
+            evaluation_metrics={"simulation_status": sim_result.status},
+            limitations=["Cannot converge without completed ngspice simulation measurements."],
+        )
+
+    gain_metric = next(
+        (m for m in sim_result.metrics if "gain" in m.name.lower() and m.value is not None),
+        None,
+    )
+    if target_min_gain_db is not None and gain_metric is not None and gain_metric.value < target_min_gain_db:
+        proposed_w = round(float(current_w) * 1.25, 4) if isinstance(current_w, (int, float)) else current_w
+        return OptimizationRun(
+            objective=f"dc_gain >= {target_min_gain_db} dB",
+            method="ngspice_closed_loop",
+            initial_parameters={"ref_des": target_component_ref, "W": current_w},
+            proposed_parameters={"ref_des": target_component_ref, "W": proposed_w},
+            converged=False,
+            evaluation_metrics={"measured_gain_db": gain_metric.value, "target_gain_db": target_min_gain_db},
+            limitations=["Gain below target; proposed 1.25x W increase pending re-simulation."],
+        )
+
+    return OptimizationRun(
+        objective=f"dc_gain >= {target_min_gain_db} dB" if target_min_gain_db else "meet_specs",
+        method="ngspice_closed_loop",
+        initial_parameters={"ref_des": target_component_ref, "W": current_w},
+        proposed_parameters={"ref_des": target_component_ref, "W": current_w},
+        converged=True,
+        evaluation_metrics={"measured_gain_db": gain_metric.value if gain_metric else None},
+        limitations=[],
+    )
 
 
 def run_parameter_sweep_optimization(

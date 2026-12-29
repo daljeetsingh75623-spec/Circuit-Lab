@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.schemas.schematic import SchematicDocument
-from app.schemas.simulation import SimulationRunResult, SimulationType
+from app.schemas.simulation import SimulationMetric, SimulationRunResult, SimulationType
+from app.services.spice_parser import parse_ngspice_output
 from app.services.testbench_builder import build_testbench_deck
 
 
@@ -68,6 +69,7 @@ def execute_simulation(
             created_at=datetime.now(timezone.utc),
         )
 
+    metrics: list[SimulationMetric] = []
     with tempfile.TemporaryDirectory() as tmpdir:
         for tb in testbenches:
             deck_path = Path(tmpdir) / f"{tb.sim_type}.cir"
@@ -79,7 +81,10 @@ def execute_simulation(
                 timeout=30,
                 check=False,
             )
-            if proc.returncode != 0:
+            parsed_metrics, parsed_errors = parse_ngspice_output(proc.stdout, proc.stderr)
+            metrics.extend(parsed_metrics)
+            errors.extend(parsed_errors)
+            if proc.returncode != 0 and not parsed_errors:
                 errors.append(f"{tb.sim_type.upper()} simulation failed: {proc.stderr.strip()}")
 
     return SimulationRunResult(
@@ -90,7 +95,7 @@ def execute_simulation(
         simulator_name="ngspice",
         status="failed" if errors else "completed",
         testbenches=testbenches,
-        metrics=[],
+        metrics=metrics,
         warnings=warnings,
         errors=errors,
         created_at=datetime.now(timezone.utc),
