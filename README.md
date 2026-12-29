@@ -1,16 +1,19 @@
-# Circuit Lab frontend
+﻿# Circuit Lab frontend
 
-Extract the ZIP before starting. This is the editable HTML, CSS and JavaScript source of the Circuit Lab workspace. Use the sun or moon button to switch themes. Your browser saves the selection. The animated chip illustrates current flow and has a pause button. No build, npm install, API key or sign-in is required.
+Circuit Lab uses React, JavaScript and Vite. Install Node.js 22.12 or newer with npm. In the project folder, run
 
-## Run on Windows
+```sh
+npm ci
+npm run dev
+```
 
-With Node.js 18 or newer installed, double-click Start-Circuit-Lab.cmd. Keep the console open. Alternatively, open Command Prompt in the folder containing package.json and run `npm run dev`. Open http://127.0.0.1:5176/ and press Ctrl+C in the console to stop.
+Open http://127.0.0.1:5176/ and press Ctrl+C to stop. On Windows, you can also double-click Start-Circuit-Lab.cmd to install dependencies on first launch and open the app. Use the theme button to switch modes and the pause button to stop the chip animation.
 
-If port 5176 is busy, run `set PORT=5177` in CMD before `npm run dev` and use the URL printed in the console.
+Run `npm run build` to generate the three pages in `dist/`, then `npm run preview` to serve the build locally. Stop the dev server first because both use port 5176. To change ports in Windows CMD, run `set PORT=5177` before starting the server.
 
-## Python alternative
+## Browser tests
 
-From this folder, run `py -m http.server 5176 --bind 127.0.0.1 --directory public` on Windows or substitute `python3` for `py` on macOS or Linux. Use the same local URL. Serve the pages over HTTP so that storage and relative navigation work across pages.
+Run `npx playwright install chromium` once and then `npm test`. To use an installed Microsoft Edge instead, set `$env:BROWSER_CHANNEL="msedge"` in PowerShell. Set `$env:TEST_BUILD="1"` to test a previously built production bundle.
 
 ## Try the CTLE workflow
 
@@ -21,17 +24,13 @@ From this folder, run `py -m http.server 5176 --bind 127.0.0.1 --directory publi
 5. Use the Circuit Lab logo to return home. The op-amp example demonstrates transistor edits, illustrative simulation, optimisation and revisions.
 
 ## Source guide
- 
-- public/flow.js draws the animated chip using inline SVG. It respects reduced-motion settings.
-- public/theme.js manages light and dark mode across pages.
 
-- public/index.html and public/home.js implement the landing page and app entry.
-- public/chat.html and public/chat.js implement the conversation.
-- public/requirements.html and public/home.js implement prompt review.
-- public/studio.js implements projects, the op-amp schematic, netlist and reports.
-- public/ctle.js contains CTLE parsing, architecture and the verification plan.
-- public/base.css and public/home.css define layout, themes and responsive styles.
-- server.cjs serves the static files locally using built-in Node modules.
+- The three HTML entries share `src/main.jsx` for navigation and project state.
+- `src/ui.jsx` contains shared controls and theme handling. `src/Chip.jsx` draws the animated chip.
+- `src/Conversation.jsx` handles chat and prompt review. `src/design.js` contains parsing, project defaults and export helpers.
+- `src/Studio.jsx`, `src/Board.jsx` and `src/Copilot.jsx` implement the op-amp workspace.
+- `src/Equalizer.jsx` shows the CTLE architecture and test plan.
+- `src/base.css` and `src/home.css` define layout, themes and responsive styles.
 
 ## Scope
 

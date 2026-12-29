@@ -2,5 +2,22 @@
   "name": "circuit-lab-frontend",
   "version": "1.0.0",
   "private": true,
-  "scripts": { "dev": "node server.cjs", "start": "node server.cjs" }
+  "scripts": {
+    "dev": "vite",
+    "start": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6"
+  },
+  "type": "module"
 }

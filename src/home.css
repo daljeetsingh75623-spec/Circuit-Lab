@@ -1,4 +1,4 @@
-/* Start screen */
+﻿/* Start screen */
 .landing main{min-height:calc(100svh - 62px);display:flex;flex-direction:column;padding-block:0}
 .hero{flex:1;display:grid;grid-template-columns:minmax(0, .84fr) minmax(0,1.16fr);align-items:center;gap:4vw;padding:clamp(32px,5.6vh,88px) 0}
 .eyebrow{font:12px/1.5 var(--mono);letter-spacing:.06em;color:var(--v)}
@@ -67,7 +67,7 @@ main.review{max-width:1000px;margin:0 auto;padding-top:22px}
 #dialogue .mine p{background:var(--raised);border:1px solid var(--edge)}.promptCard #designText{font-family:var(--mono);font-size:14px}.eqDiagram{background-color:var(--bg)}.chatPage .mark{border:1px solid var(--edge);border-radius:5px}.chatPage #actions{flex-wrap:wrap}
 
 .chipFlow{position:relative;min-width:0}
-.chipFlow>svg{display:block;width:100%;max-height:51vh}
+.chipFlow svg[role="img"]{display:block;width:100%;max-height:51vh}
 .chipFlow .flowToggle{position:absolute;right:4px;bottom:4px;width:34px;height:34px;padding:0;color:var(--sub);background:var(--panel)}
 .chipFlow .flowToggle:hover{color:var(--ink)}
 .chipFlow :is(.beam,.trail,.tip){animation:currentFlow var(--speed) linear var(--offset) infinite}
@@ -76,8 +76,10 @@ main.review{max-width:1000px;margin:0 auto;padding-top:22px}
 .chipFlow .tip{stroke:#f2faff;stroke-width:3.5;stroke-dasharray:2 98}
 .chipFlow.still :is(.beam,.trail,.tip){animation-play-state:paused}
 @keyframes currentFlow{from{stroke-dashoffset:0}to{stroke-dashoffset:-100}}
-@media(max-width:950px){.chipFlow>svg{max-height:370px}}
+@media(max-width:950px){.chipFlow svg[role="img"]{max-height:370px}}
 [data-theme="light"] .chipFlow #ambient stop:first-child{stop-color:#92b1ec}
 [data-theme="light"] .chipFlow #ambient stop:last-child{stop-color:#f4f7fb}
 [data-theme="light"] .chipFlow .beam{stroke:#2765ee}
 [data-theme="light"] .chipFlow g[stroke="#c080ff"] .beam,[data-theme="light"] .chipFlow g[stroke="#b798ff"] .beam{stroke:#7737dd}
+
+.chatPage #root{display:contents}
