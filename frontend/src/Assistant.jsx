@@ -179,12 +179,22 @@ export default function Assistant() {
         setOffline(false);
         setDiagnostics(diag);
         setProjects(list);
-        setChats((prev) => [
-          ...prev,
-          ...threads
-            .filter((t) => !prev.some((x) => x.id === t.id))
-            .map((t) => ({ ...t, stub: true, messages: [] })),
-        ]);
+        setChats((prev) => {
+          const validIds = new Set(threads.map((t) => t.id));
+          const kept = prev.filter((c) => c.local || validIds.has(c.id));
+          const next = [
+            ...kept,
+            ...threads
+              .filter((t) => !kept.some((x) => x.id === t.id))
+              .map((t) => ({ ...t, stub: true, messages: [] })),
+          ];
+          try {
+            localStorage[cache] = JSON.stringify(
+              next.filter((c) => !c.stub && !c.legacy).slice(0, 20),
+            );
+          } catch {}
+          return next;
+        });
       } catch {
         if (!stop) setOffline(true);
       }
@@ -300,7 +310,7 @@ export default function Assistant() {
   function demo() {
     const t = {
       id: newId(),
-      name: "Local Demo",
+      name: "New chat",
       local: true,
       messages: [],
     };
@@ -1026,7 +1036,7 @@ export default function Assistant() {
 
             <small>
               {active?.local
-                ? "Local Demo · Browser only · Unverified"
+                ? "Browser only · Unverified"
                 : live
                   ? workflow.stages.find((x) => x.status === "IN_PROGRESS")
                       ?.operation || "Queued"
@@ -1324,7 +1334,19 @@ export default function Assistant() {
                 } catch {
                   // Remove from UI even if local-only
                 }
-                setChats((prev) => prev.filter((x) => x.id !== targetId));
+                setChats((prev) => {
+                  const nextList = prev.filter((x) => x.id !== targetId);
+                  try {
+                    localStorage[cache] = JSON.stringify(nextList);
+                    const legacyList = JSON.parse(localStorage[key] || "[]");
+                    localStorage[key] = JSON.stringify(
+                      legacyList.filter((x) => x.id !== targetId),
+                    );
+                  } catch {
+                    // Ignore storage errors
+                  }
+                  return nextList;
+                });
                 if (id === targetId) {
                   sessionStorage.removeItem("circuitLabDesignId");
                   localStorage.removeItem(last);
