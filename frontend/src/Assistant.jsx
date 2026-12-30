@@ -381,7 +381,23 @@ export default function Assistant() {
   const archive = active?.archive;
   const [menuId, setMenuId] = useState(null);
   const [renaming, setRenaming] = useState(null); // { id, name }
+  const [moving, setMoving] = useState(null); // { id, name, projectId }
+  const [projectsList, setProjectsList] = useState([]);
+  const [expandedProjects, setExpandedProjects] = useState({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeProject, setActiveProject] = useState(null);
+  const [projectMenu, setProjectMenu] = useState(null);
+  const [editingProject, setEditingProject] = useState(null);
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [newProjectName, setNewProjectName] = useState("");
+  const [deletingProject, setDeletingProject] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null); // { id, name }
+
+  useEffect(() => {
+    request("/projects")
+      .then((list) => setProjectsList(Array.isArray(list) ? list : []))
+      .catch(() => setProjectsList([]));
+  }, []);
 
   useEffect(() => {
     if (!menuId) return;
@@ -432,21 +448,232 @@ export default function Assistant() {
               <Button
                 icon="plus"
                 disabled={busy}
-                onClick={() => setDialog("New project")}
+                onClick={() => {
+                  setActiveProject(null);
+                  setCreatingProject(true);
+                }}
               >
                 New project
               </Button>
-              <Button
-                icon="Projects"
-                disabled={busy}
-                onClick={() => setDialog("Existing projects")}
-              >
-                Existing projects
-              </Button>
-              <h2>Chat history</h2>
+              <input
+                type="search"
+                placeholder="Search chats..."
+                aria-label="Search chats"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{
+                  marginTop: 4,
+                  padding: "6px 10px",
+                  fontSize: 13,
+                  borderRadius: 6,
+                }}
+              />
+              <h2 style={{ marginTop: 10 }}>Projects</h2>
+              <div className="eaHistory">
+                {projectsList.length === 0 ? (
+                  <small>No projects yet</small>
+                ) : (
+                  projectsList.map((proj) => {
+                    const isExpanded = !!expandedProjects[proj.id];
+                    const projChats = chats.filter(
+                      (c) =>
+                        (c.stub || c.messages.length) &&
+                        c.projectId === proj.id &&
+                        (!searchQuery.trim() ||
+                          c.name.toLowerCase().includes(searchQuery.trim().toLowerCase())),
+                    );
+                    return (
+                      <div key={proj.id} style={{ display: "flex", flexDirection: "column" }}>
+                        <div
+                          style={{
+                            position: "relative",
+                            display: "flex",
+                            alignItems: "center",
+                            width: "100%",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedProjects((prev) => ({
+                                ...prev,
+                                [proj.id]: !prev[proj.id],
+                              }))
+                            }
+                            style={{
+                              width: 22,
+                              padding: "4px 2px",
+                              background: "transparent",
+                              border: "none",
+                              color: "var(--sub)",
+                              flex: "none",
+                            }}
+                            aria-label={isExpanded ? "Collapse project" : "Expand project"}
+                          >
+                            {isExpanded ? "▾" : "▸"}
+                          </button>
+                          <button
+                            type="button"
+                            title={proj.name}
+                            onClick={() => setActiveProject(proj)}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              justifyContent: "flex-start",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                              paddingRight: 28,
+                              fontWeight: activeProject?.id === proj.id ? 600 : 400,
+                            }}
+                          >
+                            <Icon name="Projects" size={14} />
+                            <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                              {proj.name}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Project options"
+                            aria-label={`Options for ${proj.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setProjectMenu((prev) =>
+                                prev?.id === proj.id
+                                  ? null
+                                  : { id: proj.id, top: rect.bottom + 4, left: rect.right + 6 },
+                              );
+                            }}
+                            style={{
+                              position: "absolute",
+                              right: 4,
+                              width: 24,
+                              height: 24,
+                              padding: 0,
+                              background: "transparent",
+                              border: "none",
+                              color: "var(--sub)",
+                              display: "grid",
+                              placeItems: "center",
+                            }}
+                          >
+                            ⋯
+                          </button>
+                          {projectMenu?.id === proj.id && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              style={{
+                                position: "fixed",
+                                left: projectMenu.left,
+                                top: Math.min(projectMenu.top, window.innerHeight - 150),
+                                zIndex: 1200,
+                                background: "var(--panel)",
+                                border: "1px solid var(--edge)",
+                                borderRadius: 8,
+                                padding: 4,
+                                boxShadow: "0 12px 32px rgba(0,0,0,0.55)",
+                                minWidth: 155,
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 2,
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setProjectMenu(null);
+                                  setEditingProject({
+                                    id: proj.id,
+                                    name: proj.name,
+                                    description: proj.description || "",
+                                  });
+                                }}
+                                style={{
+                                  width: "100%",
+                                  justifyContent: "flex-start",
+                                  gap: 8,
+                                  padding: "6px 10px",
+                                  background: "transparent",
+                                  border: "none",
+                                  fontSize: 13,
+                                }}
+                              >
+                                <Icon name="edit" size={14} />
+                                Rename / Settings
+                              </button>
+                              <div style={{ height: 1, background: "var(--edge)", margin: "2px 4px" }} />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setProjectMenu(null);
+                                  setDeletingProject(proj);
+                                }}
+                                style={{
+                                  width: "100%",
+                                  justifyContent: "flex-start",
+                                  gap: 8,
+                                  padding: "6px 10px",
+                                  background: "transparent",
+                                  border: "none",
+                                  color: "var(--red)",
+                                  fontSize: 13,
+                                }}
+                              >
+                                Delete project
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        {isExpanded && (
+                          <div style={{ paddingLeft: 18, display: "flex", flexDirection: "column", gap: 2 }}>
+                            {projChats.length === 0 ? (
+                              <small style={{ padding: "4px 8px" }}>No chats in project</small>
+                            ) : (
+                              projChats.map((c) => (
+                                <button
+                                  key={c.id}
+                                  title={c.name}
+                                  aria-current={id === c.id}
+                                  onClick={() => {
+                                    setActiveProject(null);
+                                    select(c);
+                                  }}
+                                  style={{
+                                    justifyContent: "flex-start",
+                                    fontSize: 13,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  <span>{c.name}</span>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <h2>Chats</h2>
               <div className="eaHistory">
                 {chats
-                  .filter((c) => c.stub || c.messages.length)
+                  .filter((c) => {
+                    if (!(c.stub || c.messages.length)) return false;
+                    const inProject = projectsList.some((p) => p.id === c.projectId);
+                    if (inProject && !searchQuery.trim()) return false;
+                    if (
+                      searchQuery.trim() &&
+                      !c.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
+                    ) {
+                      return false;
+                    }
+                    return true;
+                  })
                   .map((c) => (
                     <div
                       key={c.id}
@@ -549,48 +776,16 @@ export default function Assistant() {
                             type="button"
                             onClick={async () => {
                               setMenuId(null);
+                              setMoving({
+                                id: c.id,
+                                name: c.name,
+                                projectId: c.projectId,
+                              });
                               try {
-                                const copy = await request(
-                                  `/conversations/${encodeURIComponent(c.id)}/duplicate`,
-                                  { method: "POST" },
-                                );
-                                setChats((prev) => [
-                                  { ...c, id: copy.id, name: copy.name },
-                                  ...prev,
-                                ]);
+                                const list = await request("/projects");
+                                setProjectsList(Array.isArray(list) ? list : []);
                               } catch {
-                                // Ignore if local-only
-                              }
-                            }}
-                            style={{
-                              width: "100%",
-                              justifyContent: "flex-start",
-                              gap: 8,
-                              padding: "6px 10px",
-                              background: "transparent",
-                              border: "none",
-                              fontSize: 13,
-                            }}
-                          >
-                            <Icon name="plus" size={14} />
-                            Duplicate
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              setMenuId(null);
-                              try {
-                                await request(
-                                  `/conversations/${encodeURIComponent(c.id)}/archive`,
-                                  { method: "POST" },
-                                );
-                              } catch {
-                                // Ignore if local-only
-                              }
-                              setChats((prev) => prev.filter((x) => x.id !== c.id));
-                              if (id === c.id) {
-                                const next = chats.find((x) => x.id !== c.id);
-                                if (next) select(next);
+                                setProjectsList([]);
                               }
                             }}
                             style={{
@@ -604,7 +799,7 @@ export default function Assistant() {
                             }}
                           >
                             <Icon name="Projects" size={14} />
-                            Archive
+                            Move to project
                           </button>
                           <div style={{ height: 1, background: "var(--edge)", margin: "2px 4px" }} />
                           <button
@@ -830,6 +1025,140 @@ export default function Assistant() {
           </div>
         </main>
       </div>
+      {creatingProject && (
+        <Modal title="New project" close={() => setCreatingProject(false)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const name = newProjectName.trim();
+              if (!name) return;
+              try {
+                const created = await request("/projects", {
+                  method: "POST",
+                  body: JSON.stringify({ name }),
+                });
+                setProjectsList((prev) => [created, ...prev]);
+                setExpandedProjects((prev) => ({ ...prev, [created.id]: true }));
+                setActiveProject(created);
+              } catch {
+                // Ignore
+              }
+              setNewProjectName("");
+              setCreatingProject(false);
+            }}
+            style={{ display: "grid", gap: 12 }}
+          >
+            <input
+              type="text"
+              placeholder="Project name"
+              value={newProjectName}
+              onChange={(e) => setNewProjectName(e.target.value)}
+              autoFocus
+            />
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button type="button" onClick={() => setCreatingProject(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary">
+                Create project
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {editingProject && (
+        <Modal title="Project settings" close={() => setEditingProject(null)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const name = editingProject.name.trim();
+              if (!name) return;
+              try {
+                const updated = await request(`/projects/${encodeURIComponent(editingProject.id)}`, {
+                  method: "PUT",
+                  body: JSON.stringify({
+                    name,
+                    description: editingProject.description,
+                  }),
+                });
+                setProjectsList((prev) =>
+                  prev.map((p) => (p.id === updated.id ? updated : p)),
+                );
+                if (activeProject?.id === updated.id) setActiveProject(updated);
+              } catch {
+                // Ignore
+              }
+              setEditingProject(null);
+            }}
+            style={{ display: "grid", gap: 12 }}
+          >
+            <label>
+              Project name
+              <input
+                type="text"
+                value={editingProject.name}
+                onChange={(e) =>
+                  setEditingProject({ ...editingProject, name: e.target.value })
+                }
+                autoFocus
+              />
+            </label>
+            <label>
+              Project instructions
+              <textarea
+                rows={4}
+                placeholder="Optional project-specific instructions..."
+                value={editingProject.description}
+                onChange={(e) =>
+                  setEditingProject({ ...editingProject, description: e.target.value })
+                }
+              />
+            </label>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button type="button" onClick={() => setEditingProject(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary">
+                Save settings
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {deletingProject && (
+        <Modal title="Delete project?" close={() => setDeletingProject(null)}>
+          <p className="muted" style={{ marginBottom: 16 }}>
+            Are you sure you want to delete <strong>{deletingProject.name}</strong>? All
+            conversations and designs inside this project will also be deleted.
+          </p>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <button type="button" onClick={() => setDeletingProject(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              style={{ background: "var(--red)", borderColor: "var(--red)", color: "#0c1016" }}
+              onClick={async () => {
+                const pid = deletingProject.id;
+                setDeletingProject(null);
+                try {
+                  await request(`/projects/${encodeURIComponent(pid)}`, {
+                    method: "DELETE",
+                  });
+                } catch {
+                  // Ignore
+                }
+                setProjectsList((prev) => prev.filter((p) => p.id !== pid));
+                setChats((prev) => prev.filter((c) => c.projectId !== pid));
+                if (activeProject?.id === pid) setActiveProject(null);
+              }}
+            >
+              Delete project
+            </button>
+          </div>
+        </Modal>
+      )}
       {renaming && (
         <Modal title="Rename conversation" close={() => setRenaming(null)}>
           <form
@@ -867,6 +1196,58 @@ export default function Assistant() {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+      {moving && (
+        <Modal title="Move to project" close={() => setMoving(null)}>
+          <p className="muted" style={{ marginBottom: 12 }}>
+            Select a destination project for <strong>{moving.name}</strong>:
+          </p>
+          <div style={{ display: "grid", gap: 8, maxHeight: 260, overflowY: "auto" }}>
+            {projectsList.filter((p) => p.id !== moving.projectId).length === 0 ? (
+              <p className="muted">No other projects available.</p>
+            ) : (
+              projectsList
+                .filter((p) => p.id !== moving.projectId)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    style={{ justifyContent: "flex-start" }}
+                    onClick={async () => {
+                      const targetId = moving.id;
+                      setMoving(null);
+                      try {
+                        const updated = await request(
+                          `/conversations/${encodeURIComponent(targetId)}/move`,
+                          {
+                            method: "POST",
+                            body: JSON.stringify({ project_id: p.id }),
+                          },
+                        );
+                        setChats((prev) =>
+                          prev.map((x) =>
+                            x.id === targetId
+                              ? { ...x, projectId: updated.projectId }
+                              : x,
+                          ),
+                        );
+                      } catch {
+                        // Ignore if local-only
+                      }
+                    }}
+                  >
+                    <Icon name="Projects" size={15} />
+                    {p.name}
+                  </button>
+                ))
+            )}
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
+            <button type="button" onClick={() => setMoving(null)}>
+              Cancel
+            </button>
+          </div>
         </Modal>
       )}
       {confirmDelete && (

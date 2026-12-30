@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.conversation import Event, Run
 from app.models.design import Design
+from app.models.project import Project
 from app.services import compatibility
 from app.services import workflow_manager as manager
 from app.services.knowledge_base import _load_reference_kb
@@ -35,12 +36,17 @@ class RenameConversation(BaseModel):
     name: str = Field(min_length=1, max_length=255)
 
 
+class MoveConversation(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    project_id: str = Field(min_length=1, max_length=36)
+
+
 @router.get("/conversations")
 def conversations(db: Session = database):
     rows = (
         db.query(Design.id, Design.project_id, Design.design_name)
         .join(Event, Event.conversation_id == Design.id)
-        .filter(Event.message.isnot(None), Design.status != "archived")
+        .filter(Event.message.isnot(None))
         .group_by(Design.id, Design.project_id, Design.design_name)
         .order_by(func.max(Event.id).desc())
     )
@@ -57,52 +63,19 @@ def rename_conversation(cid: str, payload: RenameConversation, db: Session = dat
     return {"id": d.id, "projectId": d.project_id, "name": d.design_name}
 
 
-@router.post("/conversations/{cid}/duplicate")
-def duplicate_conversation(cid: str, db: Session = database):
+@router.post("/conversations/{cid}/move")
+def move_conversation(cid: str, payload: MoveConversation, db: Session = database):
     d = db.get(Design, cid)
     if not d:
         raise HTTPException(404, "Conversation not found.")
-    copy = Design(
-        project_id=d.project_id,
-        design_name=f"{d.design_name} (Copy)",
-        circuit_type=d.circuit_type,
-        requirements_json=d.requirements_json,
-        architecture_json=d.architecture_json,
-        schematic_json=d.schematic_json,
-        sizing_json=d.sizing_json,
-        workflow_json=d.workflow_json,
-        status="draft",
-    )
-    db.add(copy)
-    db.flush()
-    events_rows = (
-        db.query(Event)
-        .filter(Event.conversation_id == cid)
-        .order_by(Event.id)
-        .all()
-    )
-    for ev in events_rows:
-        db.add(
-            Event(
-                conversation_id=copy.id,
-                run_id=None,
-                kind=ev.kind,
-                message=ev.message,
-                data=ev.data,
-            )
-        )
+    p = db.get(Project, payload.project_id)
+    if not p:
+        raise HTTPException(404, "Target project not found.")
+    if d.project_id == payload.project_id:
+        raise HTTPException(400, "Conversation is already in this project.")
+    d.project_id = payload.project_id
     db.commit()
-    return {"id": copy.id, "projectId": copy.project_id, "name": copy.design_name}
-
-
-@router.post("/conversations/{cid}/archive")
-def archive_conversation(cid: str, db: Session = database):
-    d = db.get(Design, cid)
-    if not d:
-        raise HTTPException(404, "Conversation not found.")
-    d.status = "archived"
-    db.commit()
-    return {"id": d.id, "status": "archived"}
+    return {"id": d.id, "projectId": d.project_id, "name": d.design_name}
 
 
 @router.delete("/conversations/{cid}")
