@@ -32,7 +32,7 @@ class DesignResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    project_id: str
+    project_id: Optional[str] = None
     design_name: str
     circuit_type: str
     requirements_json: Optional[dict[str, Any]]

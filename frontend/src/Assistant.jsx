@@ -393,11 +393,37 @@ export default function Assistant() {
   const [deletingProject, setDeletingProject] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null); // { id, name }
 
+  const [searchResults, setSearchResults] = useState(null);
+
   useEffect(() => {
     request("/projects")
       .then((list) => setProjectsList(Array.isArray(list) ? list : []))
       .catch(() => setProjectsList([]));
   }, []);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchResults(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      request(`/conversations?q=${encodeURIComponent(q)}`)
+        .then((rows) => setSearchResults(new Set(rows.map((r) => r.id))))
+        .catch(() => setSearchResults(null));
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const matchesSearch = (c) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    if (searchResults && searchResults.has(c.id)) return true;
+    if (c.name.toLowerCase().includes(q)) return true;
+    return (c.messages || []).some((m) =>
+      String(m.text || m.content || "").toLowerCase().includes(q),
+    );
+  };
 
   useEffect(() => {
     if (!menuId) return;
@@ -479,8 +505,7 @@ export default function Assistant() {
                       (c) =>
                         (c.stub || c.messages.length) &&
                         c.projectId === proj.id &&
-                        (!searchQuery.trim() ||
-                          c.name.toLowerCase().includes(searchQuery.trim().toLowerCase())),
+                        matchesSearch(c),
                     );
                     return (
                       <div key={proj.id} style={{ display: "flex", flexDirection: "column" }}>
@@ -664,15 +689,7 @@ export default function Assistant() {
                 {chats
                   .filter((c) => {
                     if (!(c.stub || c.messages.length)) return false;
-                    const inProject = projectsList.some((p) => p.id === c.projectId);
-                    if (inProject && !searchQuery.trim()) return false;
-                    if (
-                      searchQuery.trim() &&
-                      !c.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
-                    ) {
-                      return false;
-                    }
-                    return true;
+                    return matchesSearch(c);
                   })
                   .map((c) => (
                     <div
@@ -1128,8 +1145,8 @@ export default function Assistant() {
       {deletingProject && (
         <Modal title="Delete project?" close={() => setDeletingProject(null)}>
           <p className="muted" style={{ marginBottom: 16 }}>
-            Are you sure you want to delete <strong>{deletingProject.name}</strong>? All
-            conversations and designs inside this project will also be deleted.
+            Are you sure you want to delete <strong>{deletingProject.name}</strong>? Its
+            conversations will be preserved as standalone chats in <strong>Chats</strong>.
           </p>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button type="button" onClick={() => setDeletingProject(null)}>
@@ -1150,7 +1167,9 @@ export default function Assistant() {
                   // Ignore
                 }
                 setProjectsList((prev) => prev.filter((p) => p.id !== pid));
-                setChats((prev) => prev.filter((c) => c.projectId !== pid));
+                setChats((prev) =>
+                  prev.map((c) => (c.projectId === pid ? { ...c, projectId: null } : c)),
+                );
                 if (activeProject?.id === pid) setActiveProject(null);
               }}
             >
@@ -1204,7 +1223,39 @@ export default function Assistant() {
             Select a destination project for <strong>{moving.name}</strong>:
           </p>
           <div style={{ display: "grid", gap: 8, maxHeight: 260, overflowY: "auto" }}>
-            {projectsList.filter((p) => p.id !== moving.projectId).length === 0 ? (
+            {moving.projectId && projectsList.some((p) => p.id === moving.projectId) && (
+              <button
+                type="button"
+                style={{ justifyContent: "flex-start" }}
+                onClick={async () => {
+                  const targetId = moving.id;
+                  setMoving(null);
+                  try {
+                    const updated = await request(
+                      `/conversations/${encodeURIComponent(targetId)}/move`,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({ project_id: null }),
+                      },
+                    );
+                    setChats((prev) =>
+                      prev.map((x) =>
+                        x.id === targetId
+                          ? { ...x, projectId: updated.projectId }
+                          : x,
+                      ),
+                    );
+                  } catch {
+                    // Ignore if local-only
+                  }
+                }}
+              >
+                <Icon name="chat" size={15} />
+                Standalone Chats (No project)
+              </button>
+            )}
+            {projectsList.filter((p) => p.id !== moving.projectId).length === 0 &&
+            !moving.projectId ? (
               <p className="muted">No other projects available.</p>
             ) : (
               projectsList

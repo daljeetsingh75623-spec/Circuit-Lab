@@ -20,10 +20,10 @@ class Design(Base):
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
     )
-    project_id: Mapped[str] = mapped_column(
+    project_id: Mapped[Optional[str]] = mapped_column(
         String(36),
         ForeignKey("projects.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
     design_name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)

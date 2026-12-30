@@ -134,9 +134,7 @@ export function Header({ go = () => location.assign("./"), page, reset, eq }) {
           <Button className="plain" icon="chat" onClick={reset}>
             New chat
           </Button>
-        ) : (
-          <span className="local">Local demo</span>
-        )}
+        ) : null}
         <Button
           id="themeSwitch"
           label={"Switch to " + (light ? "dark" : "light") + " theme"}

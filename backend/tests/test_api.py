@@ -141,10 +141,12 @@ def test_design_crud_and_project_relationship(client: TestClient) -> None:
     assert put_resp.json()["status"] == "in_review"
     assert put_resp.json()["architecture_json"]["topology"] == "brokaw"
 
-    # Deleting parent project cascades to designs
+    # Deleting parent project preserves designs/conversations as standalone (project_id=None)
     del_proj = client.delete(f"/api/projects/{project_id}")
     assert del_proj.status_code == 204
-    assert client.get(f"/api/designs/{design_id}").status_code == 404
+    surviving = client.get(f"/api/designs/{design_id}")
+    assert surviving.status_code == 200
+    assert surviving.json()["project_id"] is None
 
 
 def test_invalid_ids_and_validation_errors(client: TestClient) -> None:
