@@ -1,0 +1,14 @@
+Build a five-stage CMOS ring oscillator using ten MOSFETs. Each inverter has a 4 um PMOS to VDD and a 2 um NMOS to ground, with common gates and common drains. Number devices in stage order with the PMOS first. Connect the stages in the sequence n5 -> n1 -> n2 -> n3 -> n4 -> n5. Load each output with 100 fF to ground. Keep the loop free of external drivers and buffers.
+Set initial voltages on n1 through n5 to 0, 1.8, 0, 1.8 and 0 V respectively using .ic. Run .tran 5p 10n uic and plot n1 and n2. After 2 ns, interpolate the rising 0.9 V crossings of n1 and count complete intervals between them. Compute frequency as 1/mean(period) and stage delay as 1/(10*frequency).
+
+Use VDD = 1.8 V, ground = 0, temperature = 27 C and L = 0.5 um for every MOSFET. All transistor sizes above are widths. Tie NMOS bulks to ground and PMOS bulks to VDD. Use these generic models exactly.
+.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)
+.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)
+
+Check all four conditions.
+IC04-01  At least 3 full periods after 2 ns.
+IC04-02  Minimum n1 after 2 ns < 0.1 V.
+IC04-03  Maximum n1 after 2 ns > 1.7 V.
+IC04-04  Mean oscillation frequency is 400–500 MHz.
+
+Generate the labeled transistor schematic (SVG) and standalone ngspice deck (.cir) from the same connections. Show VDD above ground, aligned branches, junction dots, device IDs and values. Verify every drain, gate, source and bulk against the deck. Keep the given topology and values fixed. Run ngspice if available and return the plot and a table with test ID, measured value, limit and PASS/FAIL. Decide using unrounded values. Mark missing measurements NOT RUN and give the reason. Return the schematic and deck even if simulation is unavailable.

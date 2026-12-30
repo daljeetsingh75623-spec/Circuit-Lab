@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./circuit_lab.db"
     CORS_ORIGINS: list[str] = ["http://127.0.0.1:5176", "http://localhost:5176"]
     API_PREFIX: str = "/api"
+    PDK_ROOT: str = ""
+    SKY130A_PATH: str = ""
+    NGSPICE_BIN: str = ""
+    SPICE_TIMEOUT_S: int = 60
 
     LLM_PROVIDER: str = "groq"
     LLM_API_KEY: Optional[str] = None

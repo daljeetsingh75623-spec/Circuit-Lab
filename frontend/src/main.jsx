@@ -1,5 +1,7 @@
 import { createRoot } from "react-dom/client";
-import { useState, useLayoutEffect } from "react";
+import { useState, useLayoutEffect, useEffect } from "react";
+import { ApprovedStudio, Boundary } from "./WorkflowCards";
+import { request } from "./api";
 import "./base.css";
 import "./home.css";
 import { Header, Icon, Modal } from "./ui";
@@ -57,7 +59,9 @@ function Home({ go, add }) {
               onClick={() => location.assign("chat.html")}
             >
               <Icon name="chat" size={18} />
-              {sessionStorage.circuitLabDesignId ? "Continue chat" : "Start chat"}
+              {sessionStorage.circuitLabDesignId
+                ? "Continue chat"
+                : "Start chat"}
             </button>
             <button onClick={() => go("Design Studio")}>
               Resume design <Icon name="arrow" size={16} />
@@ -114,6 +118,12 @@ function Home({ go, add }) {
   );
 }
 function Projects({ list, open }) {
+  const [threads, setThreads] = useState([]);
+  useEffect(() => {
+    request("/conversations")
+      .then(setThreads)
+      .catch(() => setThreads(null));
+  }, []);
   return (
     <>
       <div className="row intro">
@@ -129,6 +139,19 @@ function Projects({ list, open }) {
         </button>
       </div>
       <div className="stack">
+        {threads === null && (
+          <p>Backend Disconnected · Showing local projects</p>
+        )}
+        {threads?.map((t) => (
+          <div className="row card" key={t.id}>
+            <h2>{t.name}</h2>
+            <button
+              onClick={() => location.assign("chat.html?conversation=" + t.id)}
+            >
+              Open conversation
+            </button>
+          </div>
+        ))}
         {list.map((x, j) => (
           <div className="row card" key={j}>
             <div>
@@ -226,7 +249,18 @@ const chat = location.pathname.endsWith("/chat.html"),
 if (review && !sessionStorage.viraBrief) location.replace("./");
 else {
   document.body.classList.toggle("chatPage", chat);
+  const approved = new URLSearchParams(location.search).get("approved");
   createRoot(document.getElementById("root")).render(
-    chat ? <Assistant /> : review ? <Review /> : <App />,
+    <Boundary>
+      {chat ? (
+        <Assistant />
+      ) : review ? (
+        <Review />
+      ) : approved ? (
+        <ApprovedStudio id={approved} />
+      ) : (
+        <App />
+      )}
+    </Boundary>,
   );
 }

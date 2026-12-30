@@ -1,7 +1,6 @@
-﻿# Circuit Lab
+# Circuit Lab
 
-- frontend/ contains the React app, Vite configuration and browser tests.
-- backend/ is reserved for API and engineering services.
+Circuit Lab combines a Vite and React frontend with a FastAPI engineering backend. See [Workflow setup, verification and limitations](WORKFLOW.md) for installation, database migrations, SKY130A, ngspice and shared deployment. Start the API before using connected chat. The Windows launcher starts the frontend only.
 
 ## Run the frontend
 
@@ -21,25 +20,6 @@ Run `npm run build` to generate the three pages in `dist/`, then `npm run previe
 
 Run `npx playwright install chromium` once and then `npm test`. To use an installed Microsoft Edge instead, set `$env:BROWSER_CHANNEL="msedge"` in PowerShell. Set `$env:TEST_BUILD="1"` to test a previously built production bundle.
 
-## Try the CTLE workflow
+## Try connected chat
 
-1. Open Start chat and select Try a CTLE example, or visit http://127.0.0.1:5176/chat.html?example=ctle directly.
-2. Press Enter to submit. Shift+Enter inserts a line break.
-3. Check that the I/O rating is 2 V, supply is 1.1 V, vCM is 0.55 V and GBWP is 100 kHz. Confirm which circuit block the bandwidth applies to in the brief.
-4. Select Review design prompt, then Continue to Design Studio. Inspect the functional diagram and open the AC and transient test plan. Export the design brief as JSON.
-5. Use the Circuit Lab logo to return home. The op-amp example demonstrates transistor edits, illustrative simulation, optimisation and revisions.
-
-## Source guide
-
-All paths below are relative to frontend/.
-
-- The three HTML entries share `src/main.jsx` for navigation and project state.
-- `src/ui.jsx` contains shared controls and theme handling. `src/Chip.jsx` draws the animated chip.
-- `src/Conversation.jsx` handles chat and prompt review. `src/design.js` contains parsing, project defaults and export helpers.
-- `src/Studio.jsx`, `src/Board.jsx` and `src/Copilot.jsx` implement the op-amp workspace.
-- `src/Equalizer.jsx` shows the CTLE architecture and test plan.
-- `src/base.css` and `src/home.css` define layout, themes and responsive styles.
-
-## Scope
-
-Chat uses local pattern matching. Review the parsed values carefully. The CTLE architecture is a fixed concept diagram. Op-amp simulation values are examples. There is no live AI, circuit synthesis, PDK, Cadence, Maestro or SPICE connection. The CTLE export is a brief and test plan only. Projects use browser local storage and chat drafts use session storage. Use the same browser, host and port to reopen local projects. The hosted prototype has separate storage.
+Open [Chat](http://127.0.0.1:5176/chat.html) and enter “Design a five-stage CMOS ring oscillator using IC04.” Send “Use SKY130A.” Review the saved checks and architecture before approving. For an ideal network, try “RC low-pass filter with 1 kΩ and 100 nF.” Choose Start Local Demo explicitly for a browser-only draft. The original demo workspaces and standalone requirements editor remain separate from approved workflow revisions.

@@ -301,3 +301,92 @@
   font-size: 17px;
   margin: 2px 0;
 }
+.eaTitle .connection {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--v);
+}
+.eaThread,
+.eaDock {
+  max-width: 960px;
+}
+.eaReview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 420px;
+}
+.eaReview .eaBest details {
+  margin-top: 6px;
+}
+.flowGrid,
+.netGrid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 8px;
+}
+.flowGrid summary {
+  font-size: 14px;
+}
+.flowGrid small {
+  display: block;
+  color: var(--sub);
+}
+.flowGrid [data-status] {
+  color: var(--sub);
+}
+.flowGrid [data-status="COMPLETED"] {
+  color: #35b989;
+}
+.flowGrid [data-status="FAILED"] {
+  color: var(--red);
+}
+.flowGrid [data-status="WAITING_FOR_INPUT"] {
+  color: #eab549;
+}
+.flowGrid [data-status="REQUIRES_REVALIDATION"] {
+  color: #ee8744;
+}
+.flowGrid [data-status="IN_PROGRESS"] {
+  color: #509dfa;
+}
+.flowGrid [data-status="IN_PROGRESS"]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+  margin-right: 5px;
+  animation: clSpin 1s linear infinite;
+}
+@keyframes clSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.netGrid svg {
+  width: 100%;
+  background: var(--raised);
+  border-radius: 10px;
+  padding: 8px;
+}
+.eaThread .flex.wrap {
+  gap: 8px;
+}
+.eaDock p {
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .flowGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .eaReview table {
+    font-size: 12px;
+  }
+  .eaTitle .connection {
+    padding-inline: 4px;
+  }
+}

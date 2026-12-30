@@ -1,13 +1,13 @@
 # Circuit Lab Backend
 
-Phase 1 backend foundation for **Circuit Lab**, built with FastAPI, SQLAlchemy 2.x, Alembic, and SQLite.
+Engineering and conversation services for **Circuit Lab**, built with FastAPI, SQLAlchemy 2.x, Alembic, and SQLite.
 
 ## Installation
 
 ```powershell
 cd backend
 python -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements.txt
+.\.venv\Scripts\pip.exe install -r requirements.txt -c constraints.txt
 ```
 
 ## Environment Variables
@@ -49,16 +49,6 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-## Implemented Functionality (Phase 1)
+## Conversation workflows
 
-- FastAPI application with CORS configured for the React + Vite frontend
-- SQLAlchemy 2.x models (`Project`, `Design`, `AgentRun`) with relationships, indexes, and timestamps
-- Alembic initial schema migration (`da13a81b1c6c_initial_schema.py`)
-- REST API endpoints for Health, Projects CRUD, Designs CRUD, Registered Agents, and AgentRun retrieval
-- WebSocket endpoint (`/ws/agent-runs/{run_id}`) reserved for future progress streaming
-- Interface registration for all six specialist agents (`requirements`, `architecture`, `schematic`, `sizing`, `simulation`, `verification`)
-
-## Known Limitations
-
-- Specialist agent execution, orchestration, and SPICE/simulation capabilities are not implemented in Phase 1 (`implemented: false`).
-- The frontend continues to run with its existing demo data; full frontend-to-backend integration is planned for subsequent phases.
+See [the workflow guide](../WORKFLOW.md) for the connected chat API, model installation and test coverage. Run Alembic before startup. Run one API worker per database for the in-process job coordinator. The existing six-agent routes remain available for legacy designs.

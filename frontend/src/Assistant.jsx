@@ -1,21 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { Button, Header, Icon, Modal } from "./ui";
 import {
   listProjects,
   createProject,
   listProjectDesigns,
   createDesign,
-  reviewDesign,
-  checkPdk,
-  analyzeRequirements,
-  generateArchitecture,
-  approveArchitecture,
-  approveRequirements,
-  sendChatMessage,
+  request,
+  API_BASE_URL,
 } from "./api";
+import { Boundary, Tracker, Card, Details } from "./WorkflowCards";
+import { version } from "../package.json";
 import { compose, ctleExample, seed } from "./design";
-import { localRequirements, openStudio } from "./chatDesign";
-import { Matches, DesignReview } from "./DesignReview";
+import { localRequirements } from "./chatDesign";
+import { Matches } from "./DesignReview";
 import { localMatches } from "./circuitMatches";
 import "./assistant.css";
 
@@ -75,17 +72,61 @@ function Requirements({ req }) {
   );
 }
 
-function historyList() {
-  return JSON.parse(localStorage.circuitLabChats || "[]");
+const cache = "circuitLabThreads:" + API_BASE_URL;
+const last = "circuitLast:" + API_BASE_URL;
+function newId() {
+  return (
+    crypto.randomUUID?.() ||
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+      n.toString(16).padStart(2, "0"),
+    ).join("")
+  );
 }
+function read(key) {
+  try {
+    return JSON.parse(localStorage[key] || "[]");
+  } catch {
+    return [];
+  }
+}
+function historyList() {
+  const saved = read(cache);
+  return [
+    ...saved,
+    ...read("circuitLabChats")
+      .filter((t) => !saved.some((s) => s.id === t.id))
+      .map((t) => ({ ...t, legacy: true })),
+  ];
+}
+function studio(run) {
+  location.assign("./?approved=" + run.id + "#studio");
+}
+const labels = {
+  generic: "Continue with Generic Simulation",
+  setup: "Configure PDK Path",
+  edit: "Modify Design",
+  retry: "Retry Validation",
+  resume: "Resume",
+  cancel: "Cancel",
+  approve: "Approve & Open Design Studio",
+  studio: "Open Design Studio",
+};
 export default function Assistant() {
   const [chats, setChats] = useState(historyList);
   const [id, setId] = useState(
-    params.has("example") || params.has("new")
+    params.has("new") || params.has("example")
       ? ""
-      : sessionStorage.circuitLabDesignId,
+      : params.get("conversation") ||
+          sessionStorage.circuitLabDesignId ||
+          localStorage[last] ||
+          "",
   );
   const active = chats.find((c) => c.id === id);
+  const [diagnostics, setDiagnostics] = useState(null);
+  const [jump, setJump] = useState(false);
+  const follow = useRef(true),
+    locked = useRef(false),
+    submission = useRef(null);
   const [projects, setProjects] = useState([]);
   const [offline, setOffline] = useState(null);
   const [dialog, setDialog] = useState(params.has("new") ? "New project" : "");
@@ -97,234 +138,247 @@ export default function Assistant() {
     () => !matchMedia("(max-width: 760px)").matches,
   );
   const [pending, setPending] = useState("");
-  const reviewVersion = useRef(0);
-  const scroll = useRef(null);
-  const field = useRef(null);
-  useEffect(() => {
-    listProjects()
-      .then((list) => {
-        setProjects(list);
-        setOffline(false);
-      })
-      .catch((e) => {
-        if (e instanceof TypeError) setOffline(true);
-        else {
-          setOffline(false);
-          setError(e.message);
-        }
-      });
-    if (location.search) {
-      if (params.has("new") || params.has("example"))
-        sessionStorage.removeItem("circuitLabDesignId");
-      history.replaceState(null, "", location.pathname);
-    }
-  }, []);
-  useEffect(() => {
-    if (!active || offline !== false || active.local || busy) return;
-    const version = reviewVersion.current;
-    let cancelled = false;
-    reviewDesign(id)
-      .then((review) => {
-        if (!cancelled && reviewVersion.current === version)
-          setChats((list) =>
-            list.map((thread) =>
-              thread.id === id ? { ...thread, ...review } : thread,
-            ),
-          );
-      })
-      .catch(() => {
-        if (!cancelled && reviewVersion.current === version)
-          setError(
-            "Could not refresh the saved design. Showing cached results.",
-          );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id, offline, active?.local]);
-  useEffect(() => {
-    scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [active, pending, error]);
-  function save(thread, replacedId) {
-    const next = [
-      thread,
-      ...historyList().filter((t) => t.id !== thread.id && t.id !== replacedId),
-    ];
-    localStorage.circuitLabChats = JSON.stringify(next);
-    setChats(next);
+
+  const scroll = useRef(null),
+    field = useRef(null);
+  const workflow = active?.run;
+  const live = ["QUEUED", "IN_PROGRESS"].includes(workflow?.status);
+  function merge(t) {
+    setChats((list) => {
+      const prev = list.find((c) => c.id === t.id);
+      if ((prev?.cursor || 0) > (t.cursor || 0)) return list;
+      const legacy = prev?.legacy ? prev : prev?.archive;
+      const thread = { ...t, archive: legacy };
+      const next = [thread, ...list.filter((x) => x.id !== t.id)];
+      try {
+        localStorage[cache] = JSON.stringify(
+          next.filter((c) => !c.stub && !c.legacy).slice(0, 20),
+        );
+      } catch {}
+      return next;
+    });
   }
-  function select(thread) {
-    setId(thread?.id);
-    if (thread) sessionStorage.circuitLabDesignId = thread.id;
-    else sessionStorage.removeItem("circuitLabDesignId");
+  useEffect(() => {
+    history.replaceState(null, "", location.pathname);
+    if (!id) {
+      sessionStorage.removeItem("circuitLabDesignId");
+      localStorage.removeItem(last);
+    } else {
+      sessionStorage.circuitLabDesignId = id;
+      localStorage[last] = id;
+    }
+    let stop = false;
+    async function connect() {
+      try {
+        const [diag, list, threads] = await Promise.all([
+          request("/diagnostics"),
+          listProjects(),
+          request("/conversations"),
+        ]);
+        if (stop) return;
+        setOffline(false);
+        setDiagnostics(diag);
+        setProjects(list);
+        setChats((prev) => [
+          ...prev,
+          ...threads
+            .filter((t) => !prev.some((x) => x.id === t.id))
+            .map((t) => ({ ...t, stub: true, messages: [] })),
+        ]);
+      } catch {
+        if (!stop) setOffline(true);
+      }
+    }
+    connect();
+    const timer = setInterval(connect, 6000);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
+  }, [id]);
+  useEffect(() => {
+    if (!id || active?.local || offline !== false) return;
+    let stop = false,
+      stream,
+      fetching = false,
+      again = false;
+    async function sync() {
+      if (fetching) {
+        again = true;
+        return;
+      }
+      fetching = true;
+      try {
+        const t = await request("/conversations/" + id + "/messages");
+        if (!stop) merge(t);
+      } catch (e) {
+        if (!stop) {
+          if (e instanceof TypeError || e.name === "TimeoutError")
+            setOffline(true);
+          else setError(e.message);
+        }
+      } finally {
+        fetching = false;
+        if (again && !stop) {
+          again = false;
+          sync();
+        }
+      }
+    }
+    sync();
+    if (live && window.EventSource) {
+      stream = new EventSource(
+        API_BASE_URL +
+          "/workflows/" +
+          workflow.id +
+          "/events?after=" +
+          active.cursor,
+      );
+      stream.onmessage = sync;
+      stream.onerror = () => {
+        stream.close();
+        sync();
+      };
+    }
+    const timer = setInterval(sync, live ? 1500 : 4500);
+    return () => {
+      stop = true;
+      stream?.close();
+      clearInterval(timer);
+    };
+  }, [id, offline, workflow?.id, live, active?.local]);
+  function latest() {
+    const el = scroll.current;
+    follow.current = true;
+    setJump(false);
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }
+  useEffect(() => {
+    if (follow.current) latest();
+  }, [active?.cursor, id, pending, active?.messages?.length]);
+  function select(t) {
+    follow.current = true;
+    setJump(false);
+    setId(t?.id || "");
     setDialog("");
-    setName("");
     setInput("");
+    setName("");
     setError("");
     if (matchMedia("(max-width: 760px)").matches) setSidebar(false);
-    field.current.focus();
+    field.current?.focus();
   }
-  async function run(action) {
-    if (busy) return;
-    reviewVersion.current++;
+  async function run(fn) {
+    if (locked.current) return;
+    locked.current = true;
     setBusy(true);
     setError("");
     try {
-      await action();
+      await fn();
     } catch (e) {
-      setError(e.message || "Request failed. Please try again.");
+      if (e instanceof TypeError || e.name === "TimeoutError") setOffline(true);
+      setError(e.message + " · Retry when connected.");
     } finally {
+      locked.current = false;
       setBusy(false);
       setPending("");
     }
   }
-  async function start(title, project, forceBackend = false) {
-    if (!project && offline && !forceBackend)
-      return {
-        id: crypto.randomUUID(),
-        name: title,
-        local: true,
-        messages: [],
-      };
+  async function start(title, project) {
     const p = project || (await createProject(title));
-    if (!project) setProjects((prev) => [p, ...prev]);
     const designs = project ? await listProjectDesigns(p.id) : [];
-    const design = designs[0] || (await createDesign(p.id, title));
-    const cached = chats.find((c) => c.id === design.id);
-    const review = designs.length ? await reviewDesign(design.id) : {};
-    const req = review.req;
-    return {
-      id: design.id,
-      projectId: p.id,
-      name: title,
-      ...review,
-      messages:
-        cached?.messages ||
-        (req?.raw_prompt ? [{ role: "user", text: req.raw_prompt }] : []),
-    };
+    const d = designs[0] || (await createDesign(p.id, title));
+    if (designs.length) return request("/conversations/" + d.id + "/messages");
+    return { id: d.id, name: title, projectId: p.id, messages: [] };
   }
   function choose(title, project) {
     run(async () => {
-      const thread = await start(title, project);
-      save(thread);
-      select(thread);
+      const t = await start(title, project);
+      merge(t);
+      select(t);
     });
+  }
+  function demo() {
+    const t = {
+      id: newId(),
+      name: "Local Demo",
+      local: true,
+      messages: [],
+    };
+    merge(t);
+    select(t);
   }
   function send() {
     const text = input.trim();
-    if (!text || busy || offline === null) return;
+    if (!text || busy || (offline === true && !active?.local)) return;
     run(async () => {
       setPending(text);
-      const thread = active || (await start(text.slice(0, 56)));
+      const t = active || (await start(text.slice(0, 56)));
       if (!active) {
-        save(thread);
-        setId(thread.id);
-        sessionStorage.circuitLabDesignId = thread.id;
+        merge(t);
+        setId(t.id);
       }
-      const response = thread.local
-        ? {
-            reply: "I’ve updated your local design brief.",
-            extracted_requirements: localRequirements(text, thread.req),
-          }
-        : await sendChatMessage(text, thread.id);
-      const next = {
-        ...thread,
-        ...(response.extracted_requirements
-          ? {
-              req: response.extracted_requirements,
-              arch: null,
-              ready: false,
-              compatible: false,
-              complete: null,
-            }
-          : {}),
-        ip: response.ip_decision || thread.ip,
-        messages: [
-          ...thread.messages,
-          { role: "user", text },
-          { role: "assistant", text: response.reply },
-        ],
-      };
-      save(next);
+      if (t.local) {
+        const req = localRequirements(text, t.req);
+        const draft = { ...t, req };
+        merge({
+          ...draft,
+          messages: [
+            ...t.messages,
+            { role: "user", text },
+            {
+              role: "assistant",
+              text: "Local Demo · Unverified draft",
+              req,
+              ip: localMatches(draft),
+            },
+          ],
+        });
+      } else {
+        if (
+          submission.current?.id !== t.id ||
+          submission.current?.text !== text
+        )
+          submission.current = {
+            id: t.id,
+            text,
+            request_id: newId(),
+          };
+        const result = await request("/conversations/" + t.id + "/messages", {
+          method: "POST",
+          body: JSON.stringify(submission.current),
+        });
+        submission.current = null;
+        merge(result);
+        if (result.run?.approved_at && /^approve/i.test(text))
+          studio(result.run);
+      }
       setInput("");
-      if (response.extracted_requirements && !thread.local) {
-        const review = await reviewDesign(thread.id);
-        save({ ...next, ...review });
-      }
     });
   }
-  function check(metadata) {
+  function act(action) {
+    if (action === "edit") {
+      field.current.focus();
+      return;
+    }
+    if (action === "setup") {
+      setDialog("PDK setup");
+      return;
+    }
+    if (action === "studio") return studio(workflow);
     run(async () => {
-      if (metadata.io_vdd_v < metadata.nominal_vdd_v)
-        throw new Error("Check the I/O limit and nominal supply.");
-      if (parseFloat(active.req.supply_voltage) > metadata.nominal_vdd_v)
-        throw new Error(
-          "Supply exceeds nominal VDD. Check the supply or choose a suitable PDK.",
-        );
-      await checkPdk(id, metadata);
-      save({ ...active, ...(await reviewDesign(id)) });
+      const t = await request("/workflows/" + workflow.id + "/" + action, {
+        method: "POST",
+      });
+      merge(t);
+      if (action === "approve" && t.run?.approved_at) studio(t.run);
     });
   }
-  function advance() {
-    run(async () => {
-      if (active.local) {
-        const thread = await start(active.name, null, true);
-        await analyzeRequirements(thread.id, active.req.raw_prompt);
-        const next = {
-          ...thread,
-          messages: active.messages,
-          ...(await reviewDesign(thread.id)),
-        };
-        save(next, id);
-        select(next);
-        setOffline(false);
-        return;
-      }
-      const review = await reviewDesign(id);
-      save({ ...active, ...review });
-      if (
-        !review.complete ||
-        !review.compatible ||
-        !review.ip ||
-        !active.ip ||
-        active.complete == null
-      )
-        return;
-      if (
-        JSON.stringify(review.ip) !== JSON.stringify(active.ip) ||
-        JSON.stringify(review.req) !== JSON.stringify(active.req) ||
-        JSON.stringify(review.arch) !== JSON.stringify(active.arch)
-      ) {
-        throw new Error(
-          "The design changed. Review the updated brief before continuing.",
-        );
-      }
-      if (!review.arch) {
-        if (!review.req.approved) await approveRequirements(id);
-        save({ ...active, ...(await reviewDesign(id)) });
-        await generateArchitecture(id);
-      } else if (!review.arch.approved) {
-        await approveArchitecture(id);
-      }
-      const next = { ...active, ...(await reviewDesign(id)) };
-      save(next);
-      if (
-        next.ready &&
-        next.arch?.approved &&
-        next.req.approved &&
-        next.ip &&
-        next.compatible &&
-        next.complete
-      )
-        openStudio(next, next.req);
-    });
-  }
-  const matches =
-    active?.local && active.req ? localMatches(active) : active?.ip;
-  const empty = !active?.messages.length && !pending && !active?.req;
+  const empty =
+    !active?.messages?.length && !pending && !active?.archive && !active?.stub;
   const existing = chats.filter(
     (c) => c.local || !projects.some((p) => p.id === c.projectId),
   );
+  const archive = active?.archive;
   return (
     <>
       <Header
@@ -333,10 +387,10 @@ export default function Assistant() {
           page === "More"
             ? setDialog("More")
             : page === "Design Studio" && active
-              ? active.ready
-                ? advance()
+              ? workflow?.approved_at
+                ? studio(workflow)
                 : setError(
-                    "Finish the design brief, knowledge base review, PDK check and architecture approval before opening this design.",
+                    "Complete architecture approval to open this design.",
                   )
               : location.assign(pages[page])
         }
@@ -378,10 +432,13 @@ export default function Assistant() {
               >
                 Existing projects
               </Button>
+              <Button onClick={demo} disabled={busy}>
+                Start Local Demo
+              </Button>
               <h2>Chat history</h2>
               <div className="eaHistory">
                 {chats
-                  .filter((c) => c.messages.length)
+                  .filter((c) => c.stub || c.messages.length)
                   .map((c) => (
                     <button
                       key={c.id}
@@ -393,7 +450,7 @@ export default function Assistant() {
                       <span>{c.name}</span>
                     </button>
                   ))}
-                {!chats.some((c) => c.messages.length) && (
+                {!chats.some((c) => c.stub || c.messages.length) && (
                   <small>No conversations yet</small>
                 )}
               </div>
@@ -410,8 +467,41 @@ export default function Assistant() {
               />
             )}
             <span>{active?.name || "Circuit assistant"}</span>
+            <button
+              className="connection"
+              onClick={() => setDialog("Diagnostics")}
+            >
+              {offline === null
+                ? "Connecting…"
+                : offline
+                  ? "Backend Disconnected"
+                  : "Backend Connected"}
+            </button>
           </div>
-          <div className="eaScroll" ref={scroll}>
+
+          <div
+            className="eaScroll"
+            ref={scroll}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (el.scrollHeight - el.scrollTop - el.clientHeight < 65) {
+                follow.current = true;
+                setJump(false);
+              } else if (!follow.current) setJump(true);
+            }}
+            onWheel={(e) => {
+              if (e.deltaY < 0) {
+                follow.current = false;
+                setJump(true);
+              }
+            }}
+            onTouchStart={() => {
+              follow.current = false;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "PageUp") follow.current = false;
+            }}
+          >
             <div className="eaThread" role="log">
               {empty && (
                 <div className="eaWelcome">
@@ -420,35 +510,92 @@ export default function Assistant() {
                   <p>Describe your circuit and its performance targets.</p>
                 </div>
               )}
-              {active?.messages.map((m, i) => (
-                <div key={i} className={"eaMessage " + m.role}>
-                  {m.text}
-                </div>
-              ))}
-              {pending && (
+
+              {active?.stub && <p>Loading history…</p>}
+              {active?.saved_review && (
+                <section className="eaReview">
+                  <Details
+                    title="Previous backend design"
+                    value={active.saved_review}
+                  />
+                </section>
+              )}
+              {archive && (
                 <>
-                  <div className="eaMessage user">{pending}</div>
-                  <small>Thinking…</small>
+                  <small>Previous browser history</small>
+                  {archive.messages.map((m, i) => (
+                    <div key={i} className={"eaMessage " + m.role}>
+                      {m.text}
+                    </div>
+                  ))}
+                  <section className="eaReview">
+                    <Details
+                      title="Saved browser review"
+                      value={{
+                        brief: archive.req,
+                        research: archive.ip,
+                        architecture: archive.arch,
+                      }}
+                    />
+                  </section>
                 </>
               )}
-              {active?.req && !pending && <Requirements req={active.req} />}
-              {matches && !pending && (
-                <Matches ip={matches} req={active.req} local={active.local} />
+              {active?.messages.map((m, i) => (
+                <Boundary key={m.message_id || i}>
+                  <div className={"eaMessage " + m.role}>
+                    {m.role === "assistant" && m.revision > 0 && (
+                      <small>Rev {m.revision} · </small>
+                    )}
+                    {m.text}
+                  </div>
+                  {m.card && (
+                    <section className="eaReview">
+                      <Card message={m} />
+                    </section>
+                  )}
+                  {m.req && <Requirements req={m.req} />}
+                  {m.ip && <Matches ip={m.ip} req={m.req} local />}
+                </Boundary>
+              ))}
+              {active?.legacy && active.req && (
+                <section className="eaReview">
+                  <Details title="Saved browser review" value={active} />
+                </section>
               )}
-              {active?.req && !pending && (
+              {pending && <small>Saving prompt…</small>}
+              {workflow && (
                 <>
-                  <DesignReview
-                    key={active.id + active.req.raw_prompt}
-                    thread={active}
-                    busy={busy}
-                    check={check}
-                    advance={advance}
-                  />
+                  <Tracker run={workflow} />
+                  {workflow.actions.includes("approve") && (
+                    <small>
+                      Review the component values and simulation plan. Edit
+                      requirements in the prompt below before approving.
+                    </small>
+                  )}
+                  <div className="flex wrap">
+                    {workflow.actions.map((a) => (
+                      <button
+                        className={a === "approve" ? "primary" : ""}
+                        disabled={busy || (offline && a !== "setup")}
+                        key={a}
+                        onClick={() => act(a)}
+                      >
+                        {labels[a]}
+                      </button>
+                    ))}
+                  </div>
                 </>
               )}
             </div>
           </div>
           <div className="eaDock">
+            {jump && <button onClick={latest}>Jump to latest ↓</button>}
+            {offline && (
+              <p role="status">
+                Backend Disconnected · Workflow execution and PDK verification
+                unavailable. Reconnecting…
+              </p>
+            )}
             {!dialog && error && <p role="alert">{error}</p>}
             <div className="eaComposer">
               <textarea
@@ -476,12 +623,26 @@ export default function Assistant() {
                 label="Send"
                 className="primary"
                 onClick={send}
-                disabled={busy || offline === null || !input.trim()}
+                disabled={
+                  busy || (offline !== false && !active?.local) || !input.trim()
+                }
               />
             </div>
+
             <small>
-              {active?.local || (!active && offline) ? "Local demo · " : ""}
-              Chats are saved in this browser.
+              {active?.local
+                ? "Local Demo · Browser only · Unverified"
+                : live
+                  ? workflow.stages.find((x) => x.status === "IN_PROGRESS")
+                      ?.operation || "Queued"
+                  : workflow
+                    ? "Revision " +
+                      workflow.revision +
+                      " · " +
+                      workflow.status.replaceAll("_", " ")
+                    : offline
+                      ? "Cached history only"
+                      : "Chat history saved on the backend"}
             </small>
           </div>
         </main>
@@ -494,7 +655,35 @@ export default function Assistant() {
             setError("");
           }}
         >
-          {dialog === "More" ? (
+          {dialog === "Diagnostics" ? (
+            <section className="eaReview">
+              <p>{offline ? "Backend Disconnected" : "Backend Connected"}</p>
+              <p>
+                LLM{" "}
+                {diagnostics?.llm_configured
+                  ? "configured · reachability untested"
+                  : "unavailable"}{" "}
+                · PDK {diagnostics?.pdk_available ? "Available" : "unavailable"}{" "}
+                · ngspice{" "}
+                {diagnostics?.ngspice_available ? "Available" : "unavailable"}
+              </p>
+              <Details
+                title="Configuration"
+                open
+                value={{ frontend: version, ...diagnostics }}
+              />
+            </section>
+          ) : dialog === "PDK setup" ? (
+            <section>
+              <h3>View Setup Instructions</h3>
+              <p>
+                Install open_pdks SKY130A. Set SKY130A_PATH in backend/.env to
+                the sky130A directory containing libs.tech/ngspice and
+                libs.ref/sky130_fd_pr. Set NGSPICE_BIN to the ngspice
+                executable. Restart the API, then choose Retry Validation.
+              </p>
+            </section>
+          ) : dialog === "More" ? (
             <div className="stack">
               <Button icon="edit" disabled={busy} onClick={() => select(null)}>
                 New chat
@@ -533,7 +722,7 @@ export default function Assistant() {
               />
               <button
                 className="primary"
-                disabled={busy || offline === null || !name.trim()}
+                disabled={busy || offline !== false || !name.trim()}
               >
                 Create project
               </button>

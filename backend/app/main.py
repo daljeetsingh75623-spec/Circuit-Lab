@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -5,6 +7,7 @@ from app.api.routes import (
     agents,
     architecture,
     chat,
+    conversations,
     designs,
     health,
     projects,
@@ -16,10 +19,20 @@ from app.api.routes import (
     workflow,
 )
 from app.core.config import settings
-from app.core.database import SessionLocal
+from app.core.database import SessionLocal, engine, get_db
 from app.models.agent_run import AgentRun
+from app.services.workflow_manager import recover
+
+
+@asynccontextmanager
+async def lifespan(app):
+    if get_db not in app.dependency_overrides:
+        recover(engine)
+    yield
+
 
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     docs_url="/docs",
@@ -46,6 +59,7 @@ app.include_router(simulation.router, prefix=settings.API_PREFIX)
 app.include_router(verification.router, prefix=settings.API_PREFIX)
 app.include_router(workflow.router, prefix=settings.API_PREFIX)
 app.include_router(chat.router, prefix=settings.API_PREFIX)
+app.include_router(conversations.router, prefix=settings.API_PREFIX)
 
 
 @app.websocket("/ws/agent-runs/{run_id}")
