@@ -171,15 +171,3 @@ def test_mirror_load_does_not_match_standalone_mirror(client: TestClient) -> Non
     })
     matches = response.json()["ip_decision"]["matches"]
     assert [m["design_id"] for m in matches] == ["IC01"]
-
-
-def test_search_sky130_candidates(client: TestClient) -> None:
-    search = "/api/knowledge-base/search"
-    matches = client.get(search, params={"q": "SKY130A"}).json()["matches"]
-    assert len(matches) == 5
-    assert all(m["verification_evidence"] == "simulation_pending" for m in matches)
-    match = client.get(search, params={"q": "sky130 IC02"}).json()["matches"][0]
-    assert match["design_id"] == "IC02"
-    assert match["pdk_name"] == "SKY130A"
-    assert "complex ratio" in match["required_modifications"][0]
-    assert "SKY130-Five-Circuits.pdf p. 3" in match["design_name"]

@@ -7,9 +7,9 @@ from app.models.design import Design
 from app.schemas.architecture import ArchitectureProposal
 from app.schemas.requirements import RequirementsAnalysisResult
 from app.schemas.chat import ChatRequest, ChatResponse, IPReuseDecision
-from app.schemas.knowledge_base import EnrichedIPAsset, Sky130Library
+from app.schemas.knowledge_base import EnrichedIPAsset
 from app.services.chat_assistant import handle_chat_message
-from app.services.knowledge_base import get_ip_asset, search_knowledge_base, sky130_library
+from app.services.knowledge_base import get_ip_asset, search_knowledge_base
 from app.services.pdk_validator import validate_pdk_compatibility
 
 router = APIRouter(tags=["chat"])
@@ -26,12 +26,6 @@ def chat_endpoint(
         design_id=payload.design_id,
         use_llm=payload.use_llm,
     )
-
-
-@router.get("/knowledge-base/sky130", response_model=Sky130Library)
-def get_sky130_rules() -> Sky130Library:
-    """Return candidate mappings and model ranges separately from Level 1 results."""
-    return sky130_library()
 
 
 @router.get("/knowledge-base/search", response_model=IPReuseDecision)

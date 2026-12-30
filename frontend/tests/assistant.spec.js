@@ -99,24 +99,3 @@ test("mobile navigation and existing project approval", async ({ page }) => {
   await page.getByText("Approve architecture and open Design Studio").click();
   await expect(page.locator("h1")).toHaveText("Differential CTLE");
 });
-
-test("SKY130 lookup shows proposed criteria separately from Level 1 results", async ({
-  page,
-}) => {
-  await page.route("**/api/projects", (route) => route.abort());
-  await page.goto("/chat.html");
-  await page
-    .getByLabel("Engineering prompt")
-    .fill("SKY130A differential CTLE IC02");
-  await page.getByLabel("Send").click();
-  await page.getByText("View circuit details").click();
-  await expect(page.getByText(/SKY130A candidate/)).toBeVisible();
-  await expect(
-    page.getByRole("table", { name: "SKY130 test criteria" }),
-  ).toContainText("100 to 600 MHz");
-  await page.getByText("Device mappings and stimulus").click();
-  await expect(page.getByText(/XM1 on ip sp/)).toBeVisible();
-  await page.getByText("Model voltage ranges").click();
-  await expect(page.getByText(/VBS -0.1 to 1.95 V/)).toBeVisible();
-  await expect(page.getByText(/Level 1 SPICE netlist/)).toHaveCount(0);
-});

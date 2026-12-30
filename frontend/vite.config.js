@@ -9,13 +9,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     ...server,
-    fs: {
-      allow: [
-        ".",
-        "../backend/app/data/reference_ic_kb.json",
-        "../backend/app/data/sky130_rules.json",
-      ],
-    },
+    fs: { allow: [".", "../backend/app/data/reference_ic_kb.json"] },
   },
   preview: server,
   build: {

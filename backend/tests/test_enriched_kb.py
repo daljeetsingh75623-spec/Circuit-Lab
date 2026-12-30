@@ -39,28 +39,3 @@ def test_kb_asset_endpoint_and_404() -> None:
 
         r_404 = client.get("/api/knowledge-base/assets/IC99")
         assert r_404.status_code == 404
-
-
-def test_sky130_candidates_are_separate_from_level_one_results() -> None:
-    with TestClient(app) as client:
-        data = client.get("/api/knowledge-base/sky130").json()
-        profile = data["profile"]
-        assert profile["simulation_status"] == "pending"
-        ranges = profile["model_ranges_v"]
-        assert ranges["sky130_fd_pr__nfet_01v8"]["VBS"] == [-1.95, 0.3]
-        assert ranges["sky130_fd_pr__pfet_01v8"]["VGS"] == [-1.95, 0.0]
-        assert ranges["sky130_fd_pr__pfet_01v8"]["VBS"] == [-0.1, 1.95]
-        for i, count in enumerate([8, 5, 11, 10, 4], 1):
-            code = f"IC{i:02}"
-            asset = client.get(f"/api/knowledge-base/assets/{code}").json()
-            rule = data["circuits"][code]
-            assert asset["sky130_candidate"] == rule
-            assert asset["sky130_profile"] == profile
-            assert asset["pdk_name"] == "generic_level1"
-            assert rule["source_page"] == i + 1
-            assert len(rule["device_mapping_dgsb"]) == count
-            assert all(line.split()[5] in ranges for line in rule["device_mapping_dgsb"])
-            assert [t["case_id"] for t in rule["criteria"]] == [
-                f"{code}-{j:02}" for j in range(1, 5)
-            ]
-            assert all("result" not in t for t in rule["criteria"])

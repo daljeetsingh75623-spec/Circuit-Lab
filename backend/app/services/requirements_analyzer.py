@@ -44,7 +44,7 @@ def _extract_pdk_and_node(
                 pdk_name = known
                 break
         if not pdk_name:
-            m = re.search(r"\b(gpdk\d+|sky130a|sky\d+|gf\d+\w*|tsmc\d+)\b", text, re.IGNORECASE)
+            m = re.search(r"\b(gpdk\d+|sky\d+|gf\d+\w*|tsmc\d+)\b", text, re.IGNORECASE)
             if m:
                 pdk_name = m.group(1).lower()
 
