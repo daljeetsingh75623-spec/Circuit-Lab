@@ -56,12 +56,10 @@ function Home({ go, add }) {
           <div className="chatStart flex wrap">
             <button
               className="primary"
-              onClick={() => location.assign("chat.html")}
+              onClick={() => location.assign("chat.html?new")}
             >
               <Icon name="chat" size={18} />
-              {sessionStorage.circuitLabDesignId
-                ? "Continue chat"
-                : "Start chat"}
+              Start chat
             </button>
             <button onClick={() => go("Design Studio")}>
               Resume design <Icon name="arrow" size={16} />
@@ -117,13 +115,21 @@ function Home({ go, add }) {
     </>
   );
 }
-function Projects({ list, open }) {
+function Projects({ list, open, remove }) {
   const [threads, setThreads] = useState([]);
   useEffect(() => {
     request("/conversations")
       .then(setThreads)
       .catch(() => setThreads(null));
   }, []);
+  async function deleteThread(id) {
+    try {
+      await request("/conversations/" + encodeURIComponent(id), { method: "DELETE" });
+    } catch {
+      // Remove from UI even if backend returns 404/disconnected
+    }
+    setThreads((prev) => (prev ? prev.filter((t) => t.id !== id) : prev));
+  }
   return (
     <>
       <div className="row intro">
@@ -145,11 +151,21 @@ function Projects({ list, open }) {
         {threads?.map((t) => (
           <div className="row card" key={t.id}>
             <h2>{t.name}</h2>
-            <button
-              onClick={() => location.assign("chat.html?conversation=" + t.id)}
-            >
-              Open conversation
-            </button>
+            <div className="flex">
+              <button
+                onClick={() => location.assign("chat.html?conversation=" + t.id)}
+              >
+                Open conversation
+              </button>
+              <button
+                type="button"
+                className="plain"
+                style={{ color: "var(--red)" }}
+                onClick={() => deleteThread(t.id)}
+              >
+                Delete
+              </button>
+            </div>
           </div>
         ))}
         {list.map((x, j) => (
@@ -165,7 +181,17 @@ function Projects({ list, open }) {
                     : "Awaiting approval"}
               </small>
             </div>
-            <button onClick={() => open(j)}>Open studio →</button>
+            <div className="flex">
+              <button onClick={() => open(j)}>Open studio →</button>
+              <button
+                type="button"
+                className="plain"
+                style={{ color: "var(--red)" }}
+                onClick={() => remove(j)}
+              >
+                Delete
+              </button>
+            </div>
           </div>
         ))}
       </div>
@@ -179,14 +205,20 @@ const destinations = {
   "#reports": "Reports",
 };
 function App() {
-  const [list, setList] = useState(projects);
+  const [list, setList] = useState(() => {
+    try {
+      return localStorage.viraDemo ? JSON.parse(localStorage.viraDemo) : [];
+    } catch {
+      return [];
+    }
+  });
   const [index, select] = useState(() =>
     list[+localStorage.viraCurrent] ? +localStorage.viraCurrent : 0,
   );
   const [page, setPage] = useState(destinations[location.hash] || "Home");
   const [modal, show] = useState(null);
   const p = list[index],
-    eq = p.eq && page !== "Projects",
+    eq = p?.eq && page !== "Projects",
     home = page === "Home";
   useLayoutEffect(() => {
     document.body.classList.toggle("landing", home);
@@ -222,7 +254,24 @@ function App() {
             }}
           />
         ) : page === "Projects" ? (
-          <Projects {...{ list, open }} />
+          <Projects
+            {...{ list, open }}
+            remove={(j) => {
+              const next = list.filter((_, i) => i !== j);
+              save(next);
+              if (index >= next.length) select(Math.max(0, next.length - 1));
+            }}
+          />
+        ) : !p ? (
+          <div className="card" style={{ textAlign: "center", padding: 32 }}>
+            <h2>No project selected</h2>
+            <p className="muted" style={{ margin: "8px 0 16px" }}>
+              Create a new project or open one from Projects.
+            </p>
+            <button className="primary" onClick={() => location.assign("chat.html?new")}>
+              + New project
+            </button>
+          </div>
         ) : eq ? (
           <Equalizer {...{ page, p, go }} />
         ) : (

@@ -379,6 +379,17 @@ export default function Assistant() {
     (c) => c.local || !projects.some((p) => p.id === c.projectId),
   );
   const archive = active?.archive;
+  const [menuId, setMenuId] = useState(null);
+  const [renaming, setRenaming] = useState(null); // { id, name }
+  const [confirmDelete, setConfirmDelete] = useState(null); // { id, name }
+
+  useEffect(() => {
+    if (!menuId) return;
+    const close = () => setMenuId(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [menuId]);
+
   return (
     <>
       <Header
@@ -432,23 +443,195 @@ export default function Assistant() {
               >
                 Existing projects
               </Button>
-              <Button onClick={demo} disabled={busy}>
-                Start Local Demo
-              </Button>
               <h2>Chat history</h2>
               <div className="eaHistory">
                 {chats
                   .filter((c) => c.stub || c.messages.length)
                   .map((c) => (
-                    <button
+                    <div
                       key={c.id}
-                      title={c.name}
-                      aria-current={id === c.id}
-                      disabled={busy}
-                      onClick={() => select(c)}
+                      style={{
+                        position: "relative",
+                        display: "flex",
+                        alignItems: "center",
+                        width: "100%",
+                      }}
                     >
-                      <span>{c.name}</span>
-                    </button>
+                      <button
+                        title={c.name}
+                        aria-current={id === c.id}
+                        disabled={busy}
+                        onClick={() => {
+                          setMenuId(null);
+                          select(c);
+                        }}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          paddingRight: 28,
+                        }}
+                      >
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {c.name}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        title="More options"
+                        aria-label={`Options for ${c.name}`}
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setMenuId((prev) =>
+                            prev?.id === c.id
+                              ? null
+                              : { id: c.id, top: rect.bottom + 4, left: rect.right + 6 },
+                          );
+                        }}
+                        style={{
+                          position: "absolute",
+                          right: 4,
+                          width: 24,
+                          height: 24,
+                          padding: 0,
+                          background: "transparent",
+                          border: "none",
+                          color: "var(--sub)",
+                          display: "grid",
+                          placeItems: "center",
+                        }}
+                      >
+                        ⋯
+                      </button>
+                      {menuId?.id === c.id && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            position: "fixed",
+                            left: menuId.left,
+                            top: Math.min(menuId.top, window.innerHeight - 180),
+                            zIndex: 1200,
+                            background: "var(--panel)",
+                            border: "1px solid var(--edge)",
+                            borderRadius: 8,
+                            padding: 4,
+                            boxShadow: "0 12px 32px rgba(0,0,0,0.55)",
+                            minWidth: 150,
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 2,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuId(null);
+                              setRenaming({ id: c.id, name: c.name });
+                            }}
+                            style={{
+                              width: "100%",
+                              justifyContent: "flex-start",
+                              gap: 8,
+                              padding: "6px 10px",
+                              background: "transparent",
+                              border: "none",
+                              fontSize: 13,
+                            }}
+                          >
+                            <Icon name="edit" size={14} />
+                            Rename
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setMenuId(null);
+                              try {
+                                const copy = await request(
+                                  `/conversations/${encodeURIComponent(c.id)}/duplicate`,
+                                  { method: "POST" },
+                                );
+                                setChats((prev) => [
+                                  { ...c, id: copy.id, name: copy.name },
+                                  ...prev,
+                                ]);
+                              } catch {
+                                // Ignore if local-only
+                              }
+                            }}
+                            style={{
+                              width: "100%",
+                              justifyContent: "flex-start",
+                              gap: 8,
+                              padding: "6px 10px",
+                              background: "transparent",
+                              border: "none",
+                              fontSize: 13,
+                            }}
+                          >
+                            <Icon name="plus" size={14} />
+                            Duplicate
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setMenuId(null);
+                              try {
+                                await request(
+                                  `/conversations/${encodeURIComponent(c.id)}/archive`,
+                                  { method: "POST" },
+                                );
+                              } catch {
+                                // Ignore if local-only
+                              }
+                              setChats((prev) => prev.filter((x) => x.id !== c.id));
+                              if (id === c.id) {
+                                const next = chats.find((x) => x.id !== c.id);
+                                if (next) select(next);
+                              }
+                            }}
+                            style={{
+                              width: "100%",
+                              justifyContent: "flex-start",
+                              gap: 8,
+                              padding: "6px 10px",
+                              background: "transparent",
+                              border: "none",
+                              fontSize: 13,
+                            }}
+                          >
+                            <Icon name="Projects" size={14} />
+                            Archive
+                          </button>
+                          <div style={{ height: 1, background: "var(--edge)", margin: "2px 4px" }} />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuId(null);
+                              setConfirmDelete({ id: c.id, name: c.name });
+                            }}
+                            style={{
+                              width: "100%",
+                              justifyContent: "flex-start",
+                              gap: 8,
+                              padding: "6px 10px",
+                              background: "transparent",
+                              border: "none",
+                              color: "var(--red)",
+                              fontSize: 13,
+                            }}
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+                            </svg>
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   ))}
                 {!chats.some((c) => c.stub || c.messages.length) && (
                   <small>No conversations yet</small>
@@ -647,6 +830,82 @@ export default function Assistant() {
           </div>
         </main>
       </div>
+      {renaming && (
+        <Modal title="Rename conversation" close={() => setRenaming(null)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const nextName = renaming.name.trim();
+              if (!nextName) return;
+              try {
+                await request(`/conversations/${encodeURIComponent(renaming.id)}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ name: nextName }),
+                });
+              } catch {
+                // Update local state even if local-only
+              }
+              setChats((prev) =>
+                prev.map((x) => (x.id === renaming.id ? { ...x, name: nextName } : x)),
+              );
+              setRenaming(null);
+            }}
+            style={{ display: "grid", gap: 12 }}
+          >
+            <input
+              type="text"
+              value={renaming.name}
+              onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+              autoFocus
+            />
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button type="button" onClick={() => setRenaming(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary">
+                Save
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {confirmDelete && (
+        <Modal title="Delete conversation?" close={() => setConfirmDelete(null)}>
+          <p className="muted" style={{ marginBottom: 16 }}>
+            Are you sure you want to delete <strong>{confirmDelete.name}</strong>? This action cannot be undone.
+          </p>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <button type="button" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              style={{ background: "var(--red)", borderColor: "var(--red)", color: "#0c1016" }}
+              onClick={async () => {
+                const targetId = confirmDelete.id;
+                setConfirmDelete(null);
+                try {
+                  await request(`/conversations/${encodeURIComponent(targetId)}`, {
+                    method: "DELETE",
+                  });
+                } catch {
+                  // Remove from UI even if local-only
+                }
+                setChats((prev) => prev.filter((x) => x.id !== targetId));
+                if (id === targetId) {
+                  sessionStorage.removeItem("circuitLabDesignId");
+                  localStorage.removeItem(last);
+                  const next = chats.find((x) => x.id !== targetId);
+                  if (next) select(next);
+                }
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        </Modal>
+      )}
       {dialog && (
         <Modal
           title={dialog}

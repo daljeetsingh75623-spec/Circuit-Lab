@@ -1,6 +1,5 @@
-import { Component, useState, useEffect } from "react";
-import { Header } from "./ui";
-import { request } from "./api";
+import { Component } from "react";
+import DesignStudio from "./features/design-studio/DesignStudio";
 
 export class Boundary extends Component {
   static getDerivedStateFromError() {
@@ -309,61 +308,5 @@ export function Card({ message: m }) {
 }
 
 export function ApprovedStudio({ id }) {
-  const [run, setRun] = useState(null),
-    [error, setError] = useState("");
-  useEffect(() => {
-    request("/workflows/" + encodeURIComponent(id))
-      .then((r) => {
-        if (!r.approved_at) throw Error("Engineer approval required.");
-        setRun(r);
-      })
-      .catch((e) => setError(e.message));
-  }, [id]);
-  function go(page) {
-    if (page === "More") location.assign("chat.html");
-    else if (page === "Home") location.assign("./");
-    else if (page === "Projects") location.assign("./#projects");
-    else document.getElementById(page)?.scrollIntoView({ behavior: "smooth" });
-  }
-  return (
-    <>
-      <Header page="Design Studio" go={go} />
-      <main id="app">
-        <button
-          onClick={() =>
-            location.assign("chat.html?conversation=" + run.conversation_id)
-          }
-          disabled={!run}
-        >
-          Back to chat
-        </button>
-        {error ? (
-          <p role="alert">{error}</p>
-        ) : !run ? (
-          <p>Loading approved revision…</p>
-        ) : (
-          <section className="eaReview" id="Design Studio">
-            <small>
-              Approved revision {run.revision} · Project {run.project_id}
-            </small>
-            <h1>{run.spec.name || run.spec.circuit_type}</h1>
-            <Architecture a={run.stages[3].output} studio />
-            <h2 id="Simulation">Simulation</h2>
-            <p>Proposed testbench · No performance results for this revision</p>
-            <a
-              download={"revision-" + run.revision + ".cir"}
-              href={
-                "data:text/plain;charset=utf-8," +
-                encodeURIComponent(run.stages[3].output.netlist)
-              }
-            >
-              Download SPICE deck
-            </a>
-            <h2 id="Reports">Reports</h2>
-            <Card message={{ stage: 3, card: run.stages[2].output }} />
-          </section>
-        )}
-      </main>
-    </>
-  );
+  return <DesignStudio id={id} />;
 }
