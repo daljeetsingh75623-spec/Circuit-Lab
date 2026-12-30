@@ -26,10 +26,18 @@ for (const ctle of [false, true])
     await expect(page.locator("#message")).toHaveValue(
       ctle ? /gpdk045/ : /1.8 V/,
     );
+    const brief = await page.locator("#message").inputValue();
     await page.locator("#message").press("Enter");
-    await page.locator("#reviewChat").click();
+    await expect(page.locator(".eaThread")).toContainText(
+      ctle ? "IC02" : "IC01",
+    );
+    // The standalone review editor reads its initial brief from session storage.
+    await page.evaluate((value) => {
+      sessionStorage.viraBrief = value;
+    }, brief);
+    await page.goto("/requirements.html");
     await expect(page.locator("#feedback")).toContainText(
-      ctle ? "100 kHz" : "Demo defaults",
+      ctle ? "100 kHz" : "All component values and targets detected.",
     );
     await page.locator("#designText").fill("invalid");
     await expect(page.locator("#continueDesign")).toBeDisabled();

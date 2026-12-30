@@ -1,0 +1,292 @@
+{
+  "profile": {
+    "source_document": "SKY130-Five-Circuits.pdf",
+    "source_sha256": "45f5cfa685158c01ddad6fa8cc62b0117345098d759762e3d248c280fce067ae",
+    "source_page": 1,
+    "process": "SKY130A",
+    "node_nm": 130,
+    "core_supply_v": 1.8,
+    "temperature_c": 27,
+    "proposed_corner": "TT",
+    "simulation_status": "pending",
+    "scope": "SkyWater 130 nm CMOS. This profile covers the standard 1.8 V NMOS and PMOS devices. It provides lookup data for a chatbot. Simulation requires a separately installed model library.",
+    "voltage_scope": "Every voltage is relative to the source. For example, VGS equals gate voltage minus source voltage. Values below describe model validity, not damage thresholds or pad limits.",
+    "model_ranges_v": {
+      "sky130_fd_pr__nfet_01v8": {
+        "VDS": [
+          0.0,
+          1.95
+        ],
+        "VGS": [
+          0.0,
+          1.95
+        ],
+        "VBS": [
+          -1.95,
+          0.3
+        ]
+      },
+      "sky130_fd_pr__pfet_01v8": {
+        "VDS": [
+          -1.95,
+          0.0
+        ],
+        "VGS": [
+          -1.95,
+          0.0
+        ],
+        "VBS": [
+          -0.1,
+          1.95
+        ]
+      }
+    },
+    "trace_check": "For each transistor, subtract its source voltage from the drain, gate and bulk voltages at each sample. Compare the signed results with that device’s three intervals. Report the device, time and voltage for any excursion. Missing traces leave the check incomplete.",
+    "example": "Example: a PMOS gate at 0.9 V and source at 1.8 V gives VGS = -0.9 V. This meets the PMOS gate model range. The drain and bulk still require separate checks.",
+    "documentation": [
+      "https://skywater-pdk.readthedocs.io/en/main/rules/device-details.html",
+      "https://skywater-pdk.readthedocs.io/en/main/"
+    ],
+    "release_status": "Experimental preview",
+    "geometry_note": "W and L in micrometres. Confirm the installed model units and width bins before use."
+  },
+  "circuits": {
+    "IC01": {
+      "source_page": 2,
+      "design_name": "Miller-compensated CMOS op-amp",
+      "device_mapping_dgsb": [
+        "XM1 a out tail 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1",
+        "XM2 x in tail 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1",
+        "XM3 a a vdd vdd sky130_fd_pr__pfet_01v8 W=20 L=0.5 nf=1",
+        "XM4 x a vdd vdd sky130_fd_pr__pfet_01v8 W=20 L=0.5 nf=1",
+        "XM5 tail b 0 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1",
+        "XM6 out x vdd vdd sky130_fd_pr__pfet_01v8 W=80 L=0.5 nf=1",
+        "XM7 out b 0 0 sky130_fd_pr__nfet_01v8 W=20 L=0.5 nf=1",
+        "XM8 b b 0 0 sky130_fd_pr__nfet_01v8 W=5 L=0.5 nf=1"
+      ],
+      "stimulus_and_analysis": [
+        "Iref vdd b 20u",
+        "Cc x out 2p",
+        "Cl out 0 2p",
+        "Vin in 0 PULSE(0.9 0.92 100n 2n 2n 500n 1u)",
+        ".tran 1n 500n",
+        ".print tran v(in) v(out)"
+      ],
+      "criteria": [
+        {
+          "case_id": "IC01-01",
+          "measurement": "OUT at 90 ns",
+          "criterion": "0.900 V +/- 1 mV"
+        },
+        {
+          "case_id": "IC01-02",
+          "measurement": "Peak above 0.920 V",
+          "criterion": "Below 1 mV"
+        },
+        {
+          "case_id": "IC01-03",
+          "measurement": "Max error, 200 to 500 ns",
+          "criterion": "At most 100 uV"
+        },
+        {
+          "case_id": "IC01-04",
+          "measurement": "OUT at 500 ns",
+          "criterion": "0.920 V +/- 1 mV"
+        }
+      ],
+      "design_rules": "Keep the two 2 pF capacitors distinct. Cc provides compensation and Cl represents load. Check feedback polarity, headroom, settling and peak overshoot. Measure absolute error against 0.920 V from 200 to 500 ns.",
+      "original_source": "Analog-IC-Schematics-and-Tests(2).pdf, pages 1-3"
+    },
+    "IC02": {
+      "source_page": 3,
+      "design_name": "Differential CTLE",
+      "device_mapping_dgsb": [
+        "XM1 on ip sp 0 sky130_fd_pr__nfet_01v8 W=20 L=0.5 nf=1",
+        "XM2 op im sm 0 sky130_fd_pr__nfet_01v8 W=20 L=0.5 nf=1",
+        "XM3 sp b 0 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1",
+        "XM4 sm b 0 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1",
+        "XM5 b b 0 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1"
+      ],
+      "stimulus_and_analysis": [
+        "Iref vdd b 100u",
+        "Rp vdd op 4k",
+        "Rn vdd on 4k",
+        "Rs sp sm 1k",
+        "Cs sp sm 2p",
+        "Cp op 0 30f",
+        "Cn on 0 30f",
+        "Vp ip 0 DC 1 AC 0.5",
+        "Vm im 0 DC 1 AC 0.5 180",
+        ".ac dec 40 1meg 10gig",
+        ".print ac vdb(op,on)"
+      ],
+      "criteria": [
+        {
+          "case_id": "IC02-01",
+          "measurement": "Gain at 1 MHz",
+          "criterion": "9 to 11 dB"
+        },
+        {
+          "case_id": "IC02-02",
+          "measurement": "Peak minus 1 MHz gain",
+          "criterion": "At least 3 dB"
+        },
+        {
+          "case_id": "IC02-03",
+          "measurement": "Sampled peak frequency",
+          "criterion": "100 to 600 MHz"
+        },
+        {
+          "case_id": "IC02-04",
+          "measurement": "Gain at 10 GHz",
+          "criterion": "Below 0 dB"
+        }
+      ],
+      "design_rules": "Preserve the single parallel Rs and Cs bridge between sp and sm. Use the complex ratio (op - on)/(ip - im) before converting magnitude to dB. The AC input difference is unity. Recheck peaking with modeled resistors and parasitics.",
+      "original_source": "Analog-IC-Schematics-and-Tests(2).pdf, pages 4-6"
+    },
+    "IC03": {
+      "source_page": 4,
+      "design_name": "StrongARM dynamic comparator",
+      "device_mapping_dgsb": [
+        "XM1 a ip t 0 sky130_fd_pr__nfet_01v8 W=5 L=0.5 nf=1",
+        "XM2 b im t 0 sky130_fd_pr__nfet_01v8 W=5 L=0.5 nf=1",
+        "XM3 q qb a 0 sky130_fd_pr__nfet_01v8 W=4 L=0.5 nf=1",
+        "XM4 qb q b 0 sky130_fd_pr__nfet_01v8 W=4 L=0.5 nf=1",
+        "XM5 q qb vdd vdd sky130_fd_pr__pfet_01v8 W=8 L=0.5 nf=1",
+        "XM6 qb q vdd vdd sky130_fd_pr__pfet_01v8 W=8 L=0.5 nf=1",
+        "XM7 a clk vdd vdd sky130_fd_pr__pfet_01v8 W=3 L=0.5 nf=1",
+        "XM8 b clk vdd vdd sky130_fd_pr__pfet_01v8 W=3 L=0.5 nf=1",
+        "XM9 q clk vdd vdd sky130_fd_pr__pfet_01v8 W=3 L=0.5 nf=1",
+        "XM10 qb clk vdd vdd sky130_fd_pr__pfet_01v8 W=3 L=0.5 nf=1",
+        "XM11 t clk 0 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1"
+      ],
+      "stimulus_and_analysis": [
+        "Ca a 0 15f",
+        "Cb b 0 15f",
+        "Cq q 0 30f",
+        "Cqb qb 0 30f",
+        "Ct t 0 5f",
+        "Vclk clk 0 PULSE(0 1.8 2n 50p 50p 4n 10n)",
+        "Vp ip 0 PULSE(0.91 0.89 8n 50p 50p 10n 20n)",
+        "Vm im 0 0.9",
+        ".tran 10p 17n",
+        ".print tran v(clk) v(q) v(qb)"
+      ],
+      "criteria": [
+        {
+          "case_id": "IC03-01",
+          "measurement": "Q and QB at 1 ns",
+          "criterion": "High / High"
+        },
+        {
+          "case_id": "IC03-02",
+          "measurement": "Q and QB at 5 ns",
+          "criterion": "Low / High"
+        },
+        {
+          "case_id": "IC03-03",
+          "measurement": "Q and QB at 10 ns",
+          "criterion": "High / High"
+        },
+        {
+          "case_id": "IC03-04",
+          "measurement": "Q and QB at 15 ns",
+          "criterion": "High / Low"
+        }
+      ],
+      "design_rules": "Keep both branches symmetric. Check reset and evaluation with the original clock. Interpolate Q and QB at the listed times. High exceeds 1.7 V and low is below 0.1 V. Check for double counting of internal node capacitance.",
+      "original_source": "Analog-IC-Schematics-and-Tests(2).pdf, pages 7-9"
+    },
+    "IC04": {
+      "source_page": 5,
+      "design_name": "Five-stage CMOS ring oscillator",
+      "device_mapping_dgsb": [
+        "XM1 n1 n5 vdd vdd sky130_fd_pr__pfet_01v8 W=4 L=0.5 nf=1",
+        "XM2 n1 n5 0 0 sky130_fd_pr__nfet_01v8 W=2 L=0.5 nf=1",
+        "XM3 n2 n1 vdd vdd sky130_fd_pr__pfet_01v8 W=4 L=0.5 nf=1",
+        "XM4 n2 n1 0 0 sky130_fd_pr__nfet_01v8 W=2 L=0.5 nf=1",
+        "XM5 n3 n2 vdd vdd sky130_fd_pr__pfet_01v8 W=4 L=0.5 nf=1",
+        "XM6 n3 n2 0 0 sky130_fd_pr__nfet_01v8 W=2 L=0.5 nf=1",
+        "XM7 n4 n3 vdd vdd sky130_fd_pr__pfet_01v8 W=4 L=0.5 nf=1",
+        "XM8 n4 n3 0 0 sky130_fd_pr__nfet_01v8 W=2 L=0.5 nf=1",
+        "XM9 n5 n4 vdd vdd sky130_fd_pr__pfet_01v8 W=4 L=0.5 nf=1",
+        "XM10 n5 n4 0 0 sky130_fd_pr__nfet_01v8 W=2 L=0.5 nf=1"
+      ],
+      "stimulus_and_analysis": [
+        "C1 n1 0 100f",
+        "C2 n2 0 100f",
+        "C3 n3 0 100f",
+        "C4 n4 0 100f",
+        "C5 n5 0 100f",
+        ".ic v(n1)=0 v(n2)=1.8 v(n3)=0 v(n4)=1.8 v(n5)=0",
+        ".tran 5p 10n uic",
+        ".print tran v(n1) v(n2)"
+      ],
+      "criteria": [
+        {
+          "case_id": "IC04-01",
+          "measurement": "Complete periods after 2 ns",
+          "criterion": "At least 3"
+        },
+        {
+          "case_id": "IC04-02",
+          "measurement": "Minimum N1 after 2 ns",
+          "criterion": "Below 0.1 V"
+        },
+        {
+          "case_id": "IC04-03",
+          "measurement": "Maximum N1 after 2 ns",
+          "criterion": "Above 1.7 V"
+        },
+        {
+          "case_id": "IC04-04",
+          "measurement": "Mean oscillation frequency",
+          "criterion": "400 to 500 MHz"
+        }
+      ],
+      "design_rules": "Retain the initial voltages and UIC startup. Measure successive rising crossings of 0.9 V at n1 after 2 ns. Take the reciprocal of the mean period. If too few cycles occur, extend only a separate diagnostic run.",
+      "original_source": "Analog-IC-Schematics-and-Tests(2).pdf, pages 10-12"
+    },
+    "IC05": {
+      "source_page": 6,
+      "design_name": "Cascode current mirror",
+      "device_mapping_dgsb": [
+        "XM1 b b 0 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1",
+        "XM2 c c b 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1",
+        "XM3 x b 0 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1",
+        "XM4 out c x 0 sky130_fd_pr__nfet_01v8 W=10 L=0.5 nf=1"
+      ],
+      "stimulus_and_analysis": [
+        "Iref vdd c 50u",
+        "Vtest out 0 0",
+        ".dc Vtest 0 1.8 0.01",
+        ".print dc i(Vtest) v(x)"
+      ],
+      "criteria": [
+        {
+          "case_id": "IC05-01",
+          "measurement": "Sink at 0 V",
+          "criterion": "Magnitude below 1 uA"
+        },
+        {
+          "case_id": "IC05-02",
+          "measurement": "First point within 1%",
+          "criterion": "At or below 0.5 V"
+        },
+        {
+          "case_id": "IC05-03",
+          "measurement": "Worst error from 0.8 to 1.8 V",
+          "criterion": "At most 1% of 50 uA"
+        },
+        {
+          "case_id": "IC05-04",
+          "measurement": "Sink at 1.8 V",
+          "criterion": "49.5 to 50.5 uA"
+        }
+      ],
+      "design_rules": "Use -I(Vtest) for sink current. Find the first sampled point in the 49.5 to 50.5 uA band. Check saturation separately. The 50 uA source is ideal and needs a physical bias design for implementation.",
+      "original_source": "Analog-IC-Schematics-and-Tests(2).pdf, pages 13-15"
+    }
+  }
+}

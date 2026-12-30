@@ -1,7 +1,10 @@
 ﻿import { referenceById } from "./circuitMatches";
 
+import Sky130Rules from "./Sky130Rules";
+
 function Match({ match, first }) {
   const asset = referenceById(match.design_id);
+  const selected = asset && match.pdk_name === "SKY130A";
   return (
     <details>
       <summary>
@@ -16,46 +19,53 @@ function Match({ match, first }) {
           .filter(Boolean)
           .join(" · ")}
       </p>
-      {asset?.functional_description && <p>{asset.functional_description}</p>}
-      {match.reusable_blocks?.length > 0 && (
-        <p>Reusable blocks include {match.reusable_blocks.join(", ")}.</p>
-      )}
-      {[...match.required_modifications, ...match.compatibility_gaps].map(
-        (text, i) => (
-          <p key={i}>{text}</p>
-        ),
-      )}
-      {asset?.components?.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>Device</th>
-              <th>Type</th>
-              <th>Connections</th>
-            </tr>
-          </thead>
-          <tbody>
-            {asset.components.map((c) => (
-              <tr key={c.ref_des}>
-                <td>{c.ref_des}</td>
-                <td>{c.model || c.component_type}</td>
-                <td>
-                  {Object.entries(c.pins)
-                    .map(([pin, net]) => pin + "=" + net)
-                    .join(", ")}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {asset?.spice_netlist?.raw_text && (
-        <details>
-          <summary>
-            {match.design_id} · {asset.design_name} · SPICE netlist
-          </summary>
-          <pre>{asset.spice_netlist.raw_text}</pre>
-        </details>
+      {asset && <Sky130Rules id={match.design_id} selected={selected} />}
+      {!selected && (
+        <>
+          {asset?.functional_description && (
+            <p>{asset.functional_description}</p>
+          )}
+          {match.reusable_blocks?.length > 0 && (
+            <p>Reusable blocks include {match.reusable_blocks.join(", ")}.</p>
+          )}
+          {[...match.required_modifications, ...match.compatibility_gaps].map(
+            (text, i) => (
+              <p key={i}>{text}</p>
+            ),
+          )}
+          {asset?.components?.length > 0 && (
+            <table>
+              <thead>
+                <tr>
+                  <th>Device</th>
+                  <th>Type</th>
+                  <th>Connections</th>
+                </tr>
+              </thead>
+              <tbody>
+                {asset.components.map((c) => (
+                  <tr key={c.ref_des}>
+                    <td>{c.ref_des}</td>
+                    <td>{c.model || c.component_type}</td>
+                    <td>
+                      {Object.entries(c.pins)
+                        .map(([pin, net]) => pin + "=" + net)
+                        .join(", ")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {asset?.spice_netlist?.raw_text && (
+            <details>
+              <summary>
+                {match.design_id} · {asset.design_name} · Level 1 SPICE netlist
+              </summary>
+              <pre>{asset.spice_netlist.raw_text}</pre>
+            </details>
+          )}
+        </>
       )}
     </details>
   );

@@ -1,5 +1,6 @@
 import json
 import re
+from functools import cache
 from pathlib import Path
 from typing import Optional
 
@@ -7,10 +8,16 @@ from sqlalchemy.orm import Session
 
 from app.models.design import Design
 from app.schemas.chat import IPReuseDecision, KnowledgeBaseMatch
-from app.schemas.knowledge_base import EnrichedIPAsset
+from app.schemas.knowledge_base import EnrichedIPAsset, Sky130Library
 from app.schemas.requirements import RequirementsAnalysisResult
 
 _KB_PATH = Path(__file__).resolve().parents[1] / "data" / "reference_ic_kb.json"
+
+
+@cache
+def sky130_library() -> Sky130Library:
+    path = _KB_PATH.with_name("sky130_rules.json")
+    return Sky130Library.model_validate_json(path.read_bytes())
 
 
 def _load_reference_kb() -> list[dict]:
@@ -23,7 +30,13 @@ def get_ip_asset(design_id: str) -> Optional[EnrichedIPAsset]:
     """Return a validated EnrichedIPAsset by ID (e.g. 'IC01'), or None."""
     for item in _load_reference_kb():
         if item.get("design_id") == design_id:
-            return EnrichedIPAsset.model_validate(item)
+            library = sky130_library()
+            candidate = library.circuits.get(design_id)
+            return EnrichedIPAsset(
+                **item,
+                sky130_candidate=candidate,
+                sky130_profile=library.profile if candidate else None,
+            )
     return None
 
 
@@ -118,11 +131,17 @@ def search_knowledge_base(
         )
 
     referenced_ids = set(re.findall(r"\bIC\d+\b", query_text.upper()))
+    sky130 = target_pdk in {"sky130", "sky130a"} or (
+        not target_pdk and re.search(r"\bsky130a?\b", query_text, re.I)
+    )
+    browse_sky130 = sky130 and not referenced_ids and query_text.strip().lower() in {"sky130", "sky130a"}
     for ref in _load_reference_kb():
         r_ctype = ref["circuit_type"].lower()
         r_name = ref["design_name"].lower()
         if ref["design_id"] in referenced_ids:
             score = 1.0
+        elif browse_sky130:
+            score = 0.25
         elif target_ctype and (target_ctype in r_ctype or r_ctype in target_ctype or target_ctype in r_name):
             score = 0.65
         elif allow_keyword_search and any(tok in r_ctype or tok in r_name for tok in ("amp", "op-amp", "ctle", "comparator", "oscillator", "mirror") if tok in query_text.lower()):
@@ -130,19 +149,25 @@ def search_knowledge_base(
         else:
             continue
 
-        gaps = [f"Reference uses {ref['pdk_name']} (educational Level 1); {ref['checks_still_required']}"]
+        candidate = sky130_library().circuits.get(ref["design_id"]) if sky130 else None
+        if candidate:
+            name = f"{candidate.design_name} (SKY130-Five-Circuits.pdf p. {candidate.source_page})"
+            gaps = ["SKY130A simulation pending. " + sky130_library().profile.geometry_note]
+        else:
+            name = f"{ref['design_name']} (PDF pp. {ref['pages'][0]}-{ref['pages'][-1]})"
+            gaps = [f"Reference uses {ref['pdk_name']} (educational Level 1); {ref['checks_still_required']}"]
         matches.append(
             KnowledgeBaseMatch(
                 design_id=ref["design_id"],
-                design_name=f"{ref['design_name']} (PDF pp. {ref['pages'][0]}-{ref['pages'][-1]})",
+                design_name=name,
                 circuit_type=ref["circuit_type"],
-                pdk_name=ref["pdk_name"],
+                pdk_name=sky130_library().profile.process if candidate else ref["pdk_name"],
                 supply_voltage=ref["supply_voltage"],
                 similarity_score=score,
                 reusable_blocks=ref["reusable_blocks"],
-                required_modifications=[ref["design_rules"]],
+                required_modifications=[candidate.design_rules if candidate else ref["design_rules"]],
                 compatibility_gaps=gaps,
-                verification_evidence=ref["verification_evidence"],
+                verification_evidence="simulation_pending" if candidate else ref["verification_evidence"],
             )
         )
 
