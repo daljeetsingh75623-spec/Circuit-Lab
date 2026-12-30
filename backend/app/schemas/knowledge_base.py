@@ -53,6 +53,47 @@ class KBArtifactStatus(BaseModel):
     measurement_criteria: ExtractionStatus = "not_extracted"
 
 
+class Sky130Profile(BaseModel):
+    source_document: str
+    source_sha256: str
+    source_page: int
+    process: str
+    node_nm: int
+    core_supply_v: float
+    temperature_c: float
+    proposed_corner: str
+    simulation_status: Literal["pending"]
+    scope: str
+    voltage_scope: str
+    model_ranges_v: dict[str, dict[Literal["VDS", "VGS", "VBS"], tuple[float, float]]]
+    trace_check: str
+    example: str
+    documentation: list[str]
+    release_status: str
+    geometry_note: str
+
+
+class Sky130Criterion(BaseModel):
+    case_id: str
+    measurement: str
+    criterion: str
+
+
+class Sky130Circuit(BaseModel):
+    source_page: int
+    design_name: str
+    device_mapping_dgsb: list[str]
+    stimulus_and_analysis: list[str]
+    criteria: list[Sky130Criterion]
+    design_rules: str
+    original_source: str
+
+
+class Sky130Library(BaseModel):
+    profile: Sky130Profile
+    circuits: dict[str, Sky130Circuit]
+
+
 class EnrichedIPAsset(BaseModel):
     """Complete enriched reference IP asset preserving backward-compatible fields."""
 
@@ -67,6 +108,9 @@ class EnrichedIPAsset(BaseModel):
     design_rules: str
     checks_still_required: str
     verification_evidence: str
+
+    sky130_candidate: Optional[Sky130Circuit] = None
+    sky130_profile: Optional[Sky130Profile] = None
 
     # Enriched Phase 10+ fields
     extraction_status: ExtractionStatus = "partially_extracted"

@@ -1,5 +1,8 @@
 ﻿import catalog from "../../backend/app/data/reference_ic_kb.json";
+import sky130 from "../../backend/app/data/sky130_rules.json";
 import { projects } from "./design";
+
+export { sky130 };
 
 const families = [
   [/\b(?:op[- \u2010-\u2015]?amp|operational amplifier)\b/i, "Op-Amp"],
@@ -34,20 +37,33 @@ export function localMatches(thread) {
     circuitFamily(req.circuit_type || "") ||
     req.circuit_type ||
     circuitFamily(prompt);
+  const useSky130 = req.pdk_name
+    ? /^sky130a?$/i.test(req.pdk_name)
+    : /\bsky130a?\b/i.test(prompt);
   const matches = [];
   for (const ref of catalog) {
     const explicit = ids.has(ref.design_id);
-    if (!explicit && family !== ref.circuit_type) continue;
+    if (
+      !explicit &&
+      family !== ref.circuit_type &&
+      !/^sky130a?$/i.test(prompt.trim())
+    )
+      continue;
+    const candidate = useSky130 && sky130.circuits[ref.design_id];
     matches.push({
       design_id: ref.design_id,
       design_name: ref.design_name,
       circuit_type: ref.circuit_type,
       supply_voltage: ref.supply_voltage,
-      pdk_name: ref.pdk_name,
-      similarity_score: explicit ? 1 : 0.65,
+      pdk_name: candidate ? sky130.profile.process : ref.pdk_name,
+      similarity_score: explicit ? 1 : family ? 0.65 : 0.25,
       reusable_blocks: ref.reusable_blocks,
-      required_modifications: [ref.design_rules],
-      compatibility_gaps: [ref.checks_still_required],
+      required_modifications: [
+        candidate ? candidate.design_rules : ref.design_rules,
+      ],
+      compatibility_gaps: [
+        candidate ? "SKY130A simulation pending." : ref.checks_still_required,
+      ],
     });
   }
   for (const design of projects()) {

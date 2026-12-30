@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
 
-const BASE_URL = process.env.E2E_BASE_URL || "http://127.0.0.1:5177";
+import { ctleExample } from "../src/design";
 
 test("Phase 8.2: Six-agent workflow end-to-end journey", async ({ page }) => {
-  await page.goto(`${BASE_URL}/chat.html?example=ctle`);
-  await page.locator("#reviewChat").click();
+  await page.addInitScript((brief) => { sessionStorage.viraBrief = brief; }, ctleExample);
+  await page.goto("/requirements.html");
   await expect(page).toHaveURL(/requirements\.html/);
 
   // 1. Analyze requirements to create disposable backend design
