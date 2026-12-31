@@ -9,7 +9,8 @@ export async function request(path, options = {}) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Request failed (${res.status})`);
+    const detail = Array.isArray(err.detail) ? err.detail.map(e=>e.loc.slice(1).join(".")+" "+e.msg).join(", ") : err.detail;
+    throw new Error(detail || `Request failed (${res.status})`);
   }
   return res.json();
 }

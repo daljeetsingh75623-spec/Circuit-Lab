@@ -1,164 +1,183 @@
-import { useState } from "react";
-import { request } from "../../api";
+import { useState, useEffect } from "react";
 import StudioHeader from "../design-studio/StudioHeader";
 import StudioCopilot from "../design-studio/StudioCopilot";
-import DesignTargetsDashboard from "../shared/DesignTargetsDashboard";
-import WaveformViewer from "../shared/WaveformViewer";
-import RevisionHistoryTable from "../shared/RevisionHistoryTable";
+import RunResults from "./RunResults";
 
 export default function SimulationPage({
-  run,
+  sim,
   spec,
   architecture,
   revision,
-  revisions,
-  onRevisionChange,
-  metaLine,
-  onBackToChat,
-  onOpenArchitecture,
+  ...header
 }) {
-  const [execState, setExecState] = useState("Ready to simulate");
-  const [analysisType, setAnalysisType] = useState("transient");
-  const [simResult, setSimResult] = useState(null);
-  const [simError, setSimError] = useState("");
-  const [logs, setLogs] = useState("");
-  const [customTargets, setCustomTargets] = useState(null);
-
-  const circuitName = spec.name || spec.circuit_type || "Circuit Design";
-
-  async function handleRunSimulation() {
-    setSimError("");
-    setExecState("Preparing testbench");
-    try {
-      setExecState("Validating netlist");
-      const designId = run.design_id || sessionStorage.circuitLabDesignId;
-      if (!designId) {
-        throw new Error(
-          "No backend design ID is linked to this workflow revision. Simulation requires an active design ID.",
-        );
-      }
-      setExecState("Running simulation");
-      const res = await request(`/designs/${encodeURIComponent(designId)}/simulation/run`, {
-        method: "POST",
-        body: JSON.stringify({
-          analysis_type: analysisType,
-          netlist: architecture.netlist || "",
-        }),
-      });
-      setExecState("Processing results");
-      setSimResult(res);
-      setLogs(res.logs || res.raw_output || JSON.stringify(res, null, 2));
-      setExecState(res.status === "failed" ? "Simulation failed" : "Simulation completed");
-    } catch (err) {
-      setSimError(err.message || "Simulation execution failed.");
-      setExecState("Simulation failed");
+  const [cfg, setCfg] = useState({});
+  const [analysis, setAnalysis] = useState("");
+  const [corner, setCorner] = useState("");
+  const [temperatures, setTemperatures] = useState("");
+  const [validation, setValidation] = useState("");
+  const selectedId = sim.result?.id;
+  useEffect(() => {
+    if (!selectedId) return;
+    const { analyses, corner, ...saved } = sim.result.settings || {};
+    setCfg(saved);
+    setCorner(corner || "");
+    setAnalysis(analyses?.length === 1 ? analyses[0] : "");
+    setTemperatures("");
+  }, [selectedId]);
+  async function start() {
+    const temps = temperatures.trim()
+      ? temperatures.split(",").map((s) => Number(s.trim()))
+      : [cfg.temperature_C];
+    const corners = corner.trim()
+      ? corner.split(",").map((s) => s.trim())
+      : [null];
+    if (
+      temps.some(
+        (t) => t != null && (!Number.isFinite(t) || t < -100 || t > 200),
+      ) ||
+      temps.length * corners.length > 20
+    ) {
+      setValidation(
+        "Use temperatures between −100 and 200 °C and at most 20 conditions.",
+      );
+      return;
     }
+    setValidation("");
+    for (const t of temps)
+      for (const c of corners)
+        await sim.start({
+          ...cfg,
+          temperature_C: t,
+          analyses: analysis ? [analysis] : [],
+          corner: c,
+        });
   }
-
-  const effectiveArch = customTargets
-    ? { ...architecture, targets: { ...architecture.targets, ...customTargets } }
-    : architecture;
-
-  const revRows = (revisions || [revision]).map((r) => ({
-    revision: r,
-    simStatus: r === revision && simResult ? (simError ? "Failed" : "Completed") : "Not Simulated",
-    verificationStatus: "Pending",
-    timestamp: r === revision && simResult ? new Date().toLocaleString() : "—",
-    changes: "Approved architecture revision",
-  }));
-
   return (
     <section className="ds-page" aria-label="Simulation">
       <StudioHeader
-        circuitName={circuitName}
+        {...header}
         revision={revision}
-        revisions={revisions}
-        onRevisionChange={onRevisionChange}
-        metaLine={metaLine}
-        onBackToChat={onBackToChat}
-        onOpenArchitecture={onOpenArchitecture}
-        onRunSimulation={handleRunSimulation}
+        circuitName={spec.name || spec.circuit_type}
+        onRunSimulation={start}
       />
-
       <div className="ds-layout">
         <div className="ds-left">
-          {/* Execution Status & Analysis Selector */}
           <section className="ds-section" style={{ padding: 14 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <strong>Execution Status:</strong>
-                <span
-                  className={`ds-badge ${
-                    execState === "Simulation completed"
-                      ? "ok"
-                      : execState === "Simulation failed"
-                        ? "warn"
-                        : ""
-                  }`}
-                >
-                  {execState}
-                </span>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <label htmlFor="sim-analysis" className="muted" style={{ fontSize: 13 }}>
-                  Analysis:
+            <h2>Simulation configuration</h2>
+            <label>
+              Analysis{" "}
+              <select
+                value={analysis}
+                onChange={(e) => setAnalysis(e.target.value)}
+              >
+                {Object.entries({
+                  "": "Circuit verification plan",
+                  tran: "Transient",
+                  ac: "AC response",
+                  op: "Operating point",
+                  dc: "DC sweep",
+                  noise: "Noise",
+                }).map(([k, v]) => (
+                  <option value={k} key={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <details>
+              <summary>Testbench settings</summary>
+              {Object.entries({
+                temperature_C: "Temperature (°C)",
+                start_s: "Transient start (s)",
+                max_step_s: "Maximum time step (s)",
+                step_s: "Transient step (s)",
+                stop_s: "Transient stop (s)",
+                startup_s: "Exclude startup (s)",
+                start_Hz: "AC start (Hz)",
+                stop_Hz: "AC stop (Hz)",
+                points_per_decade:
+                  "Sweep points (per decade / octave, or total for linear)",
+              }).map(([k, label]) => (
+                <label key={k}>
+                  {label}
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="Revision default"
+                    value={cfg[k] ?? ""}
+                    onChange={(e) =>
+                      setCfg((v) => {
+                        const next = { ...v };
+                        if (e.target.value === "") delete next[k];
+                        else next[k] = Number(e.target.value);
+                        return next;
+                      })
+                    }
+                  />
                 </label>
+              ))}
+              <label>
+                AC sweep
                 <select
-                  id="sim-analysis"
-                  value={analysisType}
-                  onChange={(e) => setAnalysisType(e.target.value)}
-                  style={{ width: "auto", marginTop: 0, padding: "5px 10px", fontSize: 13 }}
+                  value={cfg.sweep || "dec"}
+                  onChange={(e) =>
+                    setCfg((v) => ({ ...v, sweep: e.target.value }))
+                  }
                 >
-                  <option value="transient">Transient Analysis</option>
-                  <option value="ac">AC Analysis</option>
-                  <option value="dc_op">DC Operating Point</option>
-                  <option value="dc_sweep">DC Sweep</option>
-                  <option value="noise">Noise Analysis</option>
-                  <option value="temp">Temperature Sweep</option>
+                  <option value="dec">Decade</option>
+                  <option value="oct">Octave</option>
+                  <option value="lin">Linear</option>
                 </select>
-              </div>
-            </div>
-            {simError && (
-              <p role="alert" style={{ color: "var(--red)", marginTop: 10, fontSize: 13 }}>
-                {simError}
-              </p>
-            )}
-          </section>
-
-          <DesignTargetsDashboard
-            spec={spec}
-            architecture={effectiveArch}
-            simResults={simResult}
-            onUpdateTargets={setCustomTargets}
-          />
-
-          <WaveformViewer
-            waveforms={simResult?.waveforms || []}
-            xLabel={analysisType === "ac" ? "Frequency (Hz)" : "Time (s)"}
-            yLabel="Voltage (V) / Gain (dB)"
-            title={`Simulation Waveforms (${analysisType.toUpperCase()})`}
-          />
-
-          <RevisionHistoryTable
-            revisions={revRows}
-            currentRevision={revision}
-            onSelectRevision={onRevisionChange}
-          />
-
-          {logs && (
-            <details className="ds-section" style={{ padding: 14 }}>
-              <summary style={{ cursor: "pointer", fontWeight: 600 }}>ngspice Execution Logs</summary>
-              <pre style={{ marginTop: 10, fontSize: 12, maxHeight: 240, overflow: "auto" }}>{logs}</pre>
+              </label>
+              <label>
+                Temperature sweep (°C, comma separated)
+                <input
+                  value={temperatures}
+                  onChange={(e) => setTemperatures(e.target.value)}
+                />
+              </label>
+              {architecture.technology === "SKY130A" && (
+                <label>
+                  Process corners (comma separated)
+                  <input
+                    value={corner}
+                    onChange={(e) => setCorner(e.target.value)}
+                    placeholder="Approved corner"
+                  />
+                </label>
+              )}
             </details>
-          )}
+            <button disabled={sim.sending} onClick={start}>
+              Run {sim.id ? "again" : "simulation"}
+            </button>
+            {sim.active && <button onClick={sim.cancel}>Cancel run</button>}
+            {sim.history.length > 0 && (
+              <label>
+                Simulation history
+                <select
+                  value={sim.id}
+                  onChange={(e) => sim.select(e.target.value)}
+                >
+                  {sim.history.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.status} · {r.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {validation && <p role="alert">{validation}</p>}
+            {sim.error && <p role="alert">{sim.error}</p>}
+          </section>
+          <RunResults sim={sim} />
         </div>
-
         <div className="ds-right">
           <StudioCopilot
             spec={spec}
-            architecture={effectiveArch}
+            architecture={architecture}
             revision={revision}
-            onRunSimulation={handleRunSimulation}
+            simulation={sim.result}
+            onRunSimulation={start}
           />
         </div>
       </div>

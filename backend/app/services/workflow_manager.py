@@ -562,9 +562,10 @@ def execute(engine, rid):
                     s, data["stages"][1]["output"]
                 )
                 sky = report["status"] == "COMPLETED"
+                library = (report.get("model_library") or compatibility.paths()[1].as_posix()) if sky else None
                 netlist = render(
                     graph,
-                    "sky130.lib.spice" if sky else None,
+                    library,
                     s.get("corners", ["tt"])[0],
                 )
                 if sky:
@@ -574,6 +575,7 @@ def execute(engine, rid):
                 out = dict(
                     **graph,
                     netlist=netlist,
+                    model_library=library,
                     technology="SKY130A" if sky else "Generic / ideal",
                     supply_V=s.get("supply_V"),
                     summary=report["summary"],

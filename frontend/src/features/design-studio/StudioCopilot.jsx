@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { request } from "../../api";
 import { Icon } from "../../ui";
 
 const SUGGESTIONS = [
@@ -25,7 +26,9 @@ function buildLocalReply(prompt, { spec, architecture, revision }) {
   }
   if (q.includes("connectivity")) {
     const nodes = new Set();
-    devices.forEach((d) => Object.values(d.pins || {}).forEach((n) => nodes.add(n)));
+    devices.forEach((d) =>
+      Object.values(d.pins || {}).forEach((n) => nodes.add(n)),
+    );
     return `Connectivity for Rev ${revision} spans ${nodes.size} unique nodes across ${devices.length} devices. Click any node or device in the Connectivity panel below to highlight it on the schematic.`;
   }
   if (q.includes("netlist")) {
@@ -49,19 +52,75 @@ export default function StudioCopilot({
   architecture,
   revision,
   onRunSimulation,
+  simulation,
 }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
 
-  function send(text) {
+  const sid = simulation?.id;
+  useEffect(() => {
+    let active = true;
+    let saved = [];
+    const key = "circuitLabStudioChat:" + location.search + ":" + revision;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(key) || "[]");
+    } catch {}
+    setMessages(saved);
+    if (sid)
+      request("/simulations/" + sid + "/discussion")
+        .then((rows) => {
+          if (active) setMessages([...saved, ...rows]);
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [sid, revision]);
+  async function send(text) {
     const q = (text ?? input).trim();
     if (!q) return;
+    if (
+      /^(?:run(?: the)? simulation|simulate(?: this circuit)?|rerun simulation)[.!]?$/i.test(
+        q,
+      )
+    ) {
+      setInput("");
+      onRunSimulation();
+      return;
+    }
+    if (sid) {
+      setInput("");
+      setMessages((prev) => [...prev, { role: "user", text: q }]);
+      try {
+        const response = await request("/simulations/" + sid + "/discussion", {
+          method: "POST",
+          body: JSON.stringify({ question: q }),
+        });
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", text: response.answer },
+        ]);
+      } catch (e) {
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", text: e.message },
+        ]);
+      }
+      return;
+    }
     const reply = buildLocalReply(q, { spec, architecture, revision });
-    setMessages((prev) => [
-      ...prev,
-      { role: "user", text: q },
-      { role: "assistant", text: reply },
-    ]);
+    setMessages((prev) => {
+      const updated = [
+        ...prev,
+        { role: "user", text: q },
+        { role: "assistant", text: reply },
+      ];
+      sessionStorage.setItem(
+        "circuitLabStudioChat:" + location.search + ":" + revision,
+        JSON.stringify(updated),
+      );
+      return updated;
+    });
     if (text == null) setInput("");
   }
 
@@ -75,7 +134,12 @@ export default function StudioCopilot({
         <button
           type="button"
           className="ds-icon-btn"
-          onClick={() => setMessages([])}
+          onClick={() => {
+            sessionStorage.removeItem(
+              "circuitLabStudioChat:" + location.search + ":" + revision,
+            );
+            setMessages([]);
+          }}
         >
           New Chat
         </button>
@@ -83,9 +147,17 @@ export default function StudioCopilot({
 
       <div className="ds-copilot-body">
         <div className="ds-summary-box">
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              marginBottom: 4,
+            }}
+          >
             <strong>Rev {revision}</strong>
-            <span className="ds-badge">{architecture?.technology || "PDK"}</span>
+            <span className="ds-badge">
+              {architecture?.technology || "PDK"}
+            </span>
           </div>
           <div className="muted">
             {spec?.name || spec?.circuit_type || "Approved Circuit"} ·{" "}
@@ -96,9 +168,15 @@ export default function StudioCopilot({
         <div className="ds-next-card">
           <strong>Next Step</strong>
           <p className="muted" style={{ marginTop: 4, marginBottom: 8 }}>
-            Verify pre-layout electrical performance against your design targets.
+            Verify pre-layout electrical performance against your design
+            targets.
           </p>
-          <button type="button" className="primary" style={{ width: "100%" }} onClick={onRunSimulation}>
+          <button
+            type="button"
+            className="primary"
+            style={{ width: "100%" }}
+            onClick={onRunSimulation}
+          >
             <Icon name="play" size={14} /> Run Simulation
           </button>
         </div>
@@ -121,6 +199,11 @@ export default function StudioCopilot({
           </div>
         </div>
 
+        {simulation?.events?.map((event, i) => (
+          <div key={i} className="ds-msg assistant">
+            {event}
+          </div>
+        ))}
         {messages.length > 0 && (
           <div className="ds-chat-log">
             {messages.map((m, i) => (

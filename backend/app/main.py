@@ -30,6 +30,8 @@ async def lifespan(app):
         from app.core.database import ensure_nullable_design_project_id
         ensure_nullable_design_project_id(engine)
         recover(engine)
+        from app.services.revision_simulation import recover_simulations
+        recover_simulations(engine)
     yield
 
 

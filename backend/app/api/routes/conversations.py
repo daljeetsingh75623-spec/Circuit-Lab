@@ -216,6 +216,11 @@ def pdk():
     return compatibility.status()
 
 
+@router.post("/pdk/smoke-test")
+def pdk_smoke_test(corner: str = "tt"):
+    return compatibility.smoke_test(corner)
+
+
 @lru_cache
 def commit():
     try:

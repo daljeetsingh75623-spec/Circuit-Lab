@@ -22,6 +22,7 @@ export default function StudioWorkspace({
   architecture,
   revision,
   onRunSimulation,
+  simulation,
 }) {
   const [activeTab, setActiveTab] = useState("schematic");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -122,6 +123,7 @@ export default function StudioWorkspace({
           spec={spec}
           architecture={architecture}
           revision={revision}
+          simulation={simulation}
           onRunSimulation={onRunSimulation}
         />
       </div>

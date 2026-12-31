@@ -78,7 +78,7 @@ def send(api, prompt):
     return wait(api)
 
 
-def test_ring_installed(api):
+def test_ring_installed(api, tmp_path, monkeypatch):
     if not all(
         compatibility.status()[k] for k in ("pdk_available", "ngspice_available")
     ):
@@ -91,6 +91,26 @@ def test_ring_installed(api):
         c["name"] == "ngspice" and c["status"] == "PASS"
         for c in r["stages"][2]["validation"]
     )
+    lib = compatibility.paths()[1].as_posix()
+    approved = r["stages"][3]["output"]["netlist"]
+    assert f'.lib "{lib}" tt' in approved
+    monkeypatch.setattr(settings, "SIMULATION_OUTPUT_DIR", str(tmp_path / "runs"))
+    assert api.post(f"/api/workflows/{r['id']}/approve").status_code == 200
+    queued = api.post(f"/api/revisions/{r['id']}/simulations", json={"analyses": ["tran"]})
+    assert queued.status_code == 202
+    url = "/api/simulations/" + queued.json()["id"]
+    deadline = time.monotonic() + settings.NGSPICE_TIMEOUT_SECONDS + 15
+    while time.monotonic() < deadline:
+        state = api.get(url).json()
+        if state["status"] in {"COMPLETED", "FAILED", "CANCELLED"}:
+            break
+        time.sleep(0.25)
+    assert state["status"] == "COMPLETED", state.get("error")
+    result = api.get(url + "/results").json()
+    assert result["model"]["library"] == lib and result["model"]["corner"] == "tt"
+    assert result["metrics"]["frequency_Hz"] > 0
+    assert any(w["name"] == "v(n1)" and len(w["points"]) > 1
+               for group in result["waveforms"] for w in group["waveforms"])
 
 
 def test_followups_missing_and_approval(api, monkeypatch, tmp_path):
@@ -254,9 +274,7 @@ def test_real_decks(api, tmp_path):
         api.path = create(api)
         r = send(api, prompt)["run"]
         assert r["status"] == "COMPLETED", prompt
-        deck = r["stages"][-1]["output"]["netlist"].replace(
-            '"sky130.lib.spice"', f'"{lib.as_posix()}"'
-        )
+        deck = r["stages"][-1]["output"]["netlist"]
         (tmp_path / "design.cir").write_text(deck, encoding="utf8")
         p = subprocess.run(
             [str(exe), "-n", "-b", "design.cir"],
@@ -343,6 +361,7 @@ def test_reject_fixed_geometry_and_level1(api, monkeypatch, tmp_path):
     lib.parent.mkdir(parents=True)
     lib.write_text(".lib tt\n.model N NMOS (level=1)\n.endl tt\n")
     monkeypatch.setattr(settings, "SKY130A_PATH", str(root))
+    monkeypatch.setattr(settings, "PDK_MODEL_PATH", "")
     api.path = create(api)
     result = send(api, RING)["run"]
     assert result["status"] == "FAILED"
