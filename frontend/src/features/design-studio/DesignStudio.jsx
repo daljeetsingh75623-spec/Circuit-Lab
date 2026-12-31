@@ -4,6 +4,7 @@ import { request } from "../../api";
 import StudioHeader from "./StudioHeader";
 import StudioWorkspace from "./StudioWorkspace";
 import ArchitectureDrawer from "./ArchitectureDrawer";
+import useSimulation from "../simulation/useSimulation";
 import SimulationPage from "../simulation/SimulationPage";
 import ReportsPage from "../reports/ReportsPage";
 import "./studio.css";
@@ -15,9 +16,15 @@ const HASH_TO_PAGE = {
 };
 
 export default function DesignStudio({ id }) {
+  const sim = useSimulation(id);
+  function simulate(settings) {
+    handleNav("Simulation");
+    sim.start(settings);
+  }
   const [run, setRun] = useState(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(1);
+  const [available, setAvailable] = useState([]);
   const [archOpen, setArchOpen] = useState(false);
   const [activePage, setActivePage] = useState(
     () => HASH_TO_PAGE[location.hash] || "Design Studio",
@@ -29,6 +36,9 @@ export default function DesignStudio({ id }) {
         if (!r.approved_at) throw Error("Engineer approval required.");
         setRun(r);
         setRevision(r.revision || 1);
+        request("/designs/" + r.conversation_id + "/simulation-revisions")
+          .then(setAvailable)
+          .catch((e) => setError(e.message));
       })
       .catch((e) => setError(e.message));
   }, [id]);
@@ -43,6 +53,10 @@ export default function DesignStudio({ id }) {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
+  function openRevision(number) {
+    const selected = available.find((r) => r.revision === number);
+    if (selected) location.assign("?approved=" + selected.id + location.hash);
+  }
   function handleNav(page) {
     if (page === "More") location.assign("chat.html");
     else if (page === "Home") location.assign("./");
@@ -55,7 +69,11 @@ export default function DesignStudio({ id }) {
           : page === "Reports"
             ? "#reports"
             : "#studio";
-      history.replaceState(null, "", location.pathname + location.search + hash);
+      history.replaceState(
+        null,
+        "",
+        location.pathname + location.search + hash,
+      );
     }
   }
 
@@ -71,7 +89,9 @@ export default function DesignStudio({ id }) {
     spec.circuit_type,
     architecture.technology,
     supply,
-    architecture.devices?.length ? `${architecture.devices.length} devices` : "",
+    architecture.devices?.length
+      ? `${architecture.devices.length} devices`
+      : "",
   ].filter(Boolean);
 
   return (
@@ -84,12 +104,17 @@ export default function DesignStudio({ id }) {
           <p>Loading approved revision…</p>
         ) : activePage === "Simulation" ? (
           <SimulationPage
+            sim={sim}
             run={run}
             spec={spec}
             architecture={architecture}
             revision={revision}
-            revisions={[run.revision || 1]}
-            onRevisionChange={setRevision}
+            revisions={
+              available.length
+                ? available.map((r) => r.revision)
+                : [run.revision || 1]
+            }
+            onRevisionChange={openRevision}
             metaLine={metaParts.join(" · ")}
             onBackToChat={() =>
               location.assign("chat.html?conversation=" + run.conversation_id)
@@ -98,39 +123,53 @@ export default function DesignStudio({ id }) {
           />
         ) : activePage === "Reports" ? (
           <ReportsPage
+            sim={sim}
             run={run}
             spec={spec}
             architecture={architecture}
             pdkReport={pdkReport}
             revision={revision}
-            revisions={[run.revision || 1]}
-            onRevisionChange={setRevision}
+            revisions={
+              available.length
+                ? available.map((r) => r.revision)
+                : [run.revision || 1]
+            }
+            onRevisionChange={openRevision}
             metaLine={metaParts.join(" · ")}
             onBackToChat={() =>
               location.assign("chat.html?conversation=" + run.conversation_id)
             }
             onOpenArchitecture={() => setArchOpen(true)}
-            onRunSimulation={() => handleNav("Simulation")}
+            onRunSimulation={() => simulate()}
           />
         ) : (
-          <section className="ds-page" id="Design Studio" aria-label="Design Studio">
+          <section
+            className="ds-page"
+            id="Design Studio"
+            aria-label="Design Studio"
+          >
             <StudioHeader
               circuitName={circuitName}
               revision={revision}
-              revisions={[run.revision || 1]}
-              onRevisionChange={setRevision}
+              revisions={
+                available.length
+                  ? available.map((r) => r.revision)
+                  : [run.revision || 1]
+              }
+              onRevisionChange={openRevision}
               metaLine={metaParts.join(" · ")}
               onBackToChat={() =>
                 location.assign("chat.html?conversation=" + run.conversation_id)
               }
               onOpenArchitecture={() => setArchOpen(true)}
-              onRunSimulation={() => handleNav("Simulation")}
+              onRunSimulation={() => simulate()}
             />
             <StudioWorkspace
+                simulation={sim.result}
               spec={spec}
               architecture={architecture}
               revision={revision}
-              onRunSimulation={() => handleNav("Simulation")}
+              onRunSimulation={() => simulate()}
             />
           </section>
         )}

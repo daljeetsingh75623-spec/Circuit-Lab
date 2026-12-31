@@ -1,6 +1,6 @@
+import RunResults from "../simulation/RunResults";
 import StudioHeader from "../design-studio/StudioHeader";
 import StudioCopilot from "../design-studio/StudioCopilot";
-import DesignTargetsDashboard from "../shared/DesignTargetsDashboard";
 import RevisionHistoryTable from "../shared/RevisionHistoryTable";
 
 function downloadFile(filename, content, mime = "text/plain;charset=utf-8") {
@@ -19,12 +19,14 @@ function runClientValidation(architecture = {}) {
   const checks = [];
 
   checks.push({
-    name: "Netlist Presence & Syntax",
+    name: "Approved netlist present",
     expected: "Non-empty SPICE netlist",
     observed: netlist.trim() ? `${netlist.split("\n").length} lines` : "Empty",
     status: netlist.trim() ? "PASS" : "FAIL",
     severity: "Critical",
-    explanation: netlist.trim() ? "SPICE netlist is present." : "No SPICE netlist found.",
+    explanation: netlist.trim()
+      ? "SPICE netlist is present."
+      : "No SPICE netlist found.",
     action: netlist.trim() ? "None" : "Regenerate circuit netlist.",
   });
 
@@ -36,12 +38,16 @@ function runClientValidation(architecture = {}) {
     observed: hasDup ? "Duplicates detected" : `${ids.length} unique IDs`,
     status: hasDup ? "FAIL" : "PASS",
     severity: "Critical",
-    explanation: hasDup ? "Duplicate component IDs found." : "All component IDs are unique.",
+    explanation: hasDup
+      ? "Duplicate component IDs found."
+      : "All component IDs are unique.",
     action: hasDup ? "Rename duplicate devices." : "None",
   });
 
   const hasGnd = devices.some((d) =>
-    Object.values(d.pins || {}).some((n) => ["0", "GND", "VSS"].includes(String(n).toUpperCase())),
+    Object.values(d.pins || {}).some((n) =>
+      ["0", "GND", "VSS"].includes(String(n).toUpperCase()),
+    ),
   );
   checks.push({
     name: "Ground Reference",
@@ -49,12 +55,16 @@ function runClientValidation(architecture = {}) {
     observed: hasGnd ? "Ground reference present" : "Missing ground",
     status: hasGnd ? "PASS" : "FAIL",
     severity: "Critical",
-    explanation: hasGnd ? "Circuit references ground." : "No ground reference node found.",
+    explanation: hasGnd
+      ? "Circuit references ground."
+      : "No ground reference node found.",
     action: hasGnd ? "None" : "Connect reference node 0/GND.",
   });
 
   const hasPwr = devices.some((d) =>
-    Object.values(d.pins || {}).some((n) => ["VDD", "VCC", "VPWR"].includes(String(n).toUpperCase())),
+    Object.values(d.pins || {}).some((n) =>
+      ["VDD", "VCC", "VPWR"].includes(String(n).toUpperCase()),
+    ),
   );
   checks.push({
     name: "Power Supply Net",
@@ -62,7 +72,9 @@ function runClientValidation(architecture = {}) {
     observed: hasPwr ? "Supply net present" : "Not detected",
     status: hasPwr ? "PASS" : "WARN",
     severity: "Major",
-    explanation: hasPwr ? "Supply net is connected." : "No explicit VDD/VCC net found (may be passive).",
+    explanation: hasPwr
+      ? "Supply net is connected."
+      : "No explicit VDD/VCC net found (may be passive).",
     action: hasPwr ? "None" : "Verify supply connections if active circuit.",
   });
 
@@ -71,6 +83,7 @@ function runClientValidation(architecture = {}) {
 
 export default function ReportsPage({
   run,
+  sim,
   spec,
   architecture,
   pdkReport = {},
@@ -85,7 +98,9 @@ export default function ReportsPage({
   const circuitName = spec.name || spec.circuit_type || "Circuit Design";
   const devices = architecture.devices || [];
   const tech = architecture.technology || "Generic Level 1";
-  const isGeneric = tech.toLowerCase().includes("generic") || tech.toLowerCase().includes("level 1");
+  const isGeneric =
+    tech.toLowerCase().includes("generic") ||
+    tech.toLowerCase().includes("level 1");
 
   const validationChecks = runClientValidation(architecture);
   const backendChecks = (pdkReport.checks || []).map((c) => ({
@@ -105,16 +120,26 @@ export default function ReportsPage({
 
   const revRows = (revisions || [revision]).map((r) => ({
     revision: r,
-    simStatus: "Not Simulated",
-    verificationStatus: failed > 0 ? "Failed" : "Checks Passed",
+    simStatus:
+      r === revision ? sim.result?.status || "No run" : "Open revision",
+    verificationStatus:
+      r === revision ? sim.result?.conclusion || "Pending" : "Open revision",
     timestamp: "—",
     changes: "Approved architecture revision",
   }));
 
   const physicalStatuses = [
-    { name: "Schematic-Level Validation", status: failed === 0 ? "Passed" : "Failed" },
-    { name: "Pre-Layout Simulation", status: "Pending" },
-    { name: "PDK Model Validation", status: isGeneric ? "Generic (Unvalidated)" : "Pending" },
+    {
+      name: "Schematic-Level Validation",
+      status: failed === 0 ? "Passed" : "Failed",
+    },
+    { name: "Pre-Layout Simulation", status: sim.result?.status || "Pending" },
+    {
+      name: "PDK Model Validation",
+      status: isGeneric
+        ? "Generic (Unvalidated)"
+        : pdkReport.status || "Pending",
+    },
     { name: "Physical Layout Generation", status: "Not Implemented" },
     { name: "Design Rule Check (DRC)", status: "Not Implemented" },
     { name: "Layout Versus Schematic (LVS)", status: "Not Implemented" },
@@ -137,7 +162,24 @@ export default function ReportsPage({
 
       <div className="ds-layout">
         <div className="ds-left">
-          <DesignTargetsDashboard spec={spec} architecture={architecture} simResults={null} />
+          {sim.error && <p role="alert">{sim.error}</p>}
+          {sim.history.length > 0 && (
+            <label>
+              Report for simulation
+              <select
+                value={sim.id}
+                onChange={(e) => sim.select(e.target.value)}
+              >
+                {sim.history.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.status} · {r.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <RunResults sim={sim} />
+          <button onClick={() => window.print()}>Print / Save PDF</button>
 
           {/* Verification Summary */}
           <section className="ds-section" aria-label="Verification Summary">
@@ -165,11 +207,15 @@ export default function ReportsPage({
                 <tbody>
                   {allChecks.map((c, i) => (
                     <tr key={i}>
-                      <td><strong>{c.name}</strong></td>
+                      <td>
+                        <strong>{c.name}</strong>
+                      </td>
                       <td>{c.expected}</td>
                       <td>{c.observed}</td>
                       <td>
-                        <span className={`ds-badge ${c.status === "PASS" ? "ok" : c.status === "FAIL" ? "warn" : ""}`}>
+                        <span
+                          className={`ds-badge ${c.status === "PASS" ? "ok" : c.status === "FAIL" ? "warn" : ""}`}
+                        >
                           {c.status}
                         </span>
                       </td>
@@ -187,7 +233,9 @@ export default function ReportsPage({
             <div className="ds-section-head">
               <h2 className="ds-section-title">PDK Verification</h2>
               <span className={`ds-badge ${isGeneric ? "warn" : "ok"}`}>
-                {isGeneric ? "Generic Models · Not Foundry PDK Validated" : tech}
+                {isGeneric
+                  ? "Generic Models · Not Foundry PDK Validated"
+                  : tech}
               </span>
             </div>
             <div className="ds-targets-grid">
@@ -197,15 +245,23 @@ export default function ReportsPage({
               </div>
               <div className="ds-target-card">
                 <span className="ds-target-label">Process Corner</span>
-                <span className="ds-target-val">TT (Nominal)</span>
+                <span className="ds-target-val">
+                  {sim.result?.model?.corner || "No process corner recorded"}
+                </span>
               </div>
               <div className="ds-target-card">
                 <span className="ds-target-label">Temperature</span>
-                <span className="ds-target-val">27 °C</span>
+                <span className="ds-target-val">
+                  {sim.result?.model?.temperature_C ??
+                    architecture.temperature_C}{" "}
+                  °C
+                </span>
               </div>
               <div className="ds-target-card">
                 <span className="ds-target-label">Foundry Signoff</span>
-                <span className="ds-target-val">{isGeneric ? "Not Validated" : "Pending"}</span>
+                <span className="ds-target-val">
+                  {isGeneric ? "Not Validated" : "Pending"}
+                </span>
               </div>
             </div>
           </section>
@@ -213,15 +269,33 @@ export default function ReportsPage({
           {/* Pre-Layout Package Downloads */}
           <section className="ds-section" aria-label="Pre-layout Package">
             <div className="ds-section-head">
-              <h2 className="ds-section-title">Pre-Layout Package (Rev {revision})</h2>
+              <h2 className="ds-section-title">
+                Pre-Layout Package (Rev {revision})
+              </h2>
             </div>
-            <div style={{ padding: 16, display: "flex", flexWrap: "wrap", gap: 10 }}>
+            <div
+              style={{
+                padding: 16,
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 10,
+              }}
+            >
               <button
                 type="button"
                 onClick={() =>
                   downloadFile(
                     `design-report-rev-${revision}.json`,
-                    JSON.stringify({ spec, architecture, checks: allChecks }, null, 2),
+                    JSON.stringify(
+                      {
+                        spec,
+                        architecture,
+                        simulation: sim.result,
+                        checks: allChecks,
+                      },
+                      null,
+                      2,
+                    ),
                     "application/json",
                   )
                 }
@@ -230,7 +304,12 @@ export default function ReportsPage({
               </button>
               <button
                 type="button"
-                onClick={() => downloadFile(`netlist-rev-${revision}.cir`, architecture.netlist || "")}
+                onClick={() =>
+                  downloadFile(
+                    `netlist-rev-${revision}.cir`,
+                    architecture.netlist || "",
+                  )
+                }
               >
                 SPICE Netlist (.cir)
               </button>
@@ -240,9 +319,16 @@ export default function ReportsPage({
                   const csv =
                     "ID,Model,Width,Length,Value,Nodes\n" +
                     devices
-                      .map((d) => `${d.id},${d.model || ""},${d.width_m ?? ""},${d.length_m ?? ""},${d.value ?? ""},"${Object.values(d.pins || {}).join(" ")}"`)
+                      .map(
+                        (d) =>
+                          `${d.id},${d.model || ""},${d.width_m ?? ""},${d.length_m ?? ""},${d.value ?? ""},"${Object.values(d.pins || {}).join(" ")}"`,
+                      )
                       .join("\n");
-                  downloadFile(`components-rev-${revision}.csv`, csv, "text/csv");
+                  downloadFile(
+                    `components-rev-${revision}.csv`,
+                    csv,
+                    "text/csv",
+                  );
                 }}
               >
                 Components List (.csv)
@@ -252,7 +338,11 @@ export default function ReportsPage({
                 onClick={() =>
                   downloadFile(
                     `verification-report-rev-${revision}.json`,
-                    JSON.stringify(allChecks, null, 2),
+                    JSON.stringify(
+                      { simulation: sim.result, checks: allChecks },
+                      null,
+                      2,
+                    ),
                     "application/json",
                   )
                 }
@@ -263,7 +353,10 @@ export default function ReportsPage({
           </section>
 
           {/* Physical Verification Status */}
-          <section className="ds-section" aria-label="Physical Verification Status">
+          <section
+            className="ds-section"
+            aria-label="Physical Verification Status"
+          >
             <div className="ds-section-head">
               <h2 className="ds-section-title">Physical Verification Status</h2>
             </div>
@@ -271,7 +364,9 @@ export default function ReportsPage({
               {physicalStatuses.map((s) => (
                 <div key={s.name} className="ds-target-card">
                   <span className="ds-target-label">{s.name}</span>
-                  <span className="ds-target-val" style={{ fontSize: 13 }}>{s.status}</span>
+                  <span className="ds-target-val" style={{ fontSize: 13 }}>
+                    {s.status}
+                  </span>
                 </div>
               ))}
             </div>
@@ -289,6 +384,7 @@ export default function ReportsPage({
             spec={spec}
             architecture={architecture}
             revision={revision}
+            simulation={sim.result}
             onRunSimulation={onRunSimulation}
           />
         </div>

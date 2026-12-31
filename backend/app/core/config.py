@@ -14,7 +14,12 @@ class Settings(BaseSettings):
     CORS_ORIGINS: list[str] = ["http://127.0.0.1:5176", "http://localhost:5176"]
     API_PREFIX: str = "/api"
     PDK_ROOT: str = ""
+    PDK_NAME: str = "sky130A"
+    PDK_MODEL_PATH: str = ""
     SKY130A_PATH: str = ""
+    NGSPICE_PATH: str = ""
+    NGSPICE_TIMEOUT_SECONDS: int = 120
+    SIMULATION_OUTPUT_DIR: str = "./simulation_runs"
     NGSPICE_BIN: str = ""
     SPICE_TIMEOUT_S: int = 60
 

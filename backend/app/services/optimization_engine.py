@@ -110,3 +110,33 @@ def run_parameter_sweep_optimization(
             )
         ],
     )
+
+def revision_proposal(graph, spec, checks):
+    """Return one measurable, reversible sizing experiment for a failed target."""
+    import re
+    from app.services.revision_testbench import number
+    fixed = " ".join(spec.get("constraints",[])).lower()
+    if re.search(r"(?:values|sizes|dimensions) fixed|do not (?:resize|change)|keep (?:all|the given)",fixed):
+        return None
+    devices = {d["id"]:d for d in graph["devices"]}
+    for row in checks:
+        if row["status"]!="FAIL" or not row["measured"]:
+            continue
+        target=row["target"]
+        aim=sum(target)/2 if isinstance(target,list) else target
+        if aim<=0:
+            continue
+        ratio=min(2,max(.5,row["measured"]/aim))
+        if graph["topology"]=="RC Low-pass Filter" and row["metric"]=="bandwidth_Hz":
+            value=number(devices["R1"]["value"])*ratio
+            return dict(change=f"Change resistance to {value:.10g} ohm.",
+                        reason="Cutoff scales inversely with series resistance at fixed capacitance.",metric=row["metric"])
+        if graph["topology"]=="Ring Oscillator" and row["metric"]=="frequency_Hz":
+            value=number(devices["C1"]["value"])*ratio
+            return dict(change=f"Change load capacitance to {value*1e15:.10g} fF.",
+                        reason="Test the effect of stage loading on the measured oscillation period.",metric=row["metric"])
+        if graph["topology"]=="Op-Amp" and row["metric"]=="phase_margin_deg" and row["measured"]<aim:
+            value=number(devices["Cc"]["value"])*1.25
+            return dict(change=f"Change Miller capacitor to {value*1e12:.10g} pF.",
+                        reason="Increase Miller compensation by 25% and remeasure loop stability and bandwidth.",metric=row["metric"])
+    return None

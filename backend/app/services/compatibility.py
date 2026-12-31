@@ -19,18 +19,43 @@ RULES = "https://skywater-pdk.readthedocs.io/en/main/rules/device-details.html"
 
 
 def paths():
+    # Only the SKY130A adapter supports the legacy direct-install override.
+    name = settings.PDK_NAME.strip()
+    direct = settings.SKY130A_PATH if name.casefold() == "sky130a" else ""
     root = (
-        Path(settings.SKY130A_PATH or Path(settings.PDK_ROOT or LOCAL) / "sky130A")
-        .expanduser()
-        .resolve()
+        Path(direct or Path(settings.PDK_ROOT or LOCAL) / name).expanduser().resolve()
     )
-    exe = (
-        settings.NGSPICE_BIN
-        or shutil.which("ngspice_con")
-        or shutil.which("ngspice")
-        or LOCAL / "tools/ucrt64/bin/ngspice_con.exe"
+    configured = settings.NGSPICE_PATH or settings.NGSPICE_BIN
+    if configured and configured != "ngspice":
+        exe = shutil.which(configured) or configured
+    else:
+        exe = (
+            shutil.which("ngspice_con")
+            or shutil.which("ngspice")
+            or LOCAL / "tools/ucrt64/bin/ngspice_con.exe"
+        )
+    library = (
+        Path(settings.PDK_MODEL_PATH).expanduser()
+        if settings.PDK_MODEL_PATH
+        else Path("libs.tech/ngspice/sky130.lib.spice")
     )
-    return root, root / "libs.tech/ngspice/sky130.lib.spice", Path(exe).resolve()
+    return root, (root / library).resolve(), Path(exe).resolve()
+
+
+def pdk_info():
+    root, lib, _ = paths()
+    supported = settings.PDK_NAME.strip().casefold() == "sky130a"
+    present = lib.is_file()
+    return {
+        "name": settings.PDK_NAME,
+        "technology": "SkyWater 130 nm CMOS" if supported else None,
+        "model_path": lib.as_posix(),
+        "model_file_available": present,
+        "available": supported
+        and present
+        and lib.is_relative_to(root)
+        and (root / "libs.ref/sky130_fd_pr/spice").is_dir(),
+    }
 
 
 def status():
@@ -44,8 +69,7 @@ def status():
         else None
     )
     return {
-        "pdk_available": lib.is_file()
-        and (root / "libs.ref/sky130_fd_pr/spice").is_dir(),
+        "pdk_available": pdk_info()["available"],
         "pdk_revision": rev[1] if rev else None,
         "ngspice_available": exe.is_file(),
     }
@@ -74,6 +98,64 @@ def probe(exe, tmp, ensure_active):
             if process.poll() is None:
                 process.kill()
                 process.communicate()
+
+
+def smoke_test(corner="tt"):
+    """Exercise the configured NMOS subcircuit with a 0..1.8 V gate sweep."""
+    from math import isclose
+    from app.services.spice_parser import read_raw
+    from app.services.spice_runner import run_batch, simulator_info
+
+    info = pdk_info()
+    result = {"pdk": info, "corner": corner, "device": SKY["N"]}
+    try:
+        if not info["available"]:
+            raise ValueError(
+                "SKY130A library or primitive installation unavailable. Check PDK_NAME, PDK_ROOT and PDK_MODEL_PATH."
+            )
+        library = info["model_path"]
+        if re.search(r'["\r\n]', library) or not re.fullmatch(
+            r"[a-zA-Z0-9_]{1,32}", corner
+        ):
+            raise ValueError("Invalid library path or corner.")
+        simulator = simulator_info()
+        if not simulator["available"]:
+            raise ValueError("Ngspice version check failed. Check NGSPICE_PATH.")
+        result["ngspice_version"] = simulator["version"]
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "circuit.cir").write_text(
+                f'SKY130A NMOS transfer sweep\n.lib "{library}" {corner}\n'
+                "Vd d 0 1.8\nVg g 0 0\n"
+                f"Xprobe d g 0 0 {SKY['N']} W=1 L=0.5\n"
+                ".temp 27\n.dc Vg 0 1.8 0.1\n.save v(g) i(Vd)\n.end\n",
+                encoding="utf8",
+            )
+            raw = run_batch(
+                simulator["path"], work, settings.NGSPICE_TIMEOUT_SECONDS, lambda: None
+            )
+            data = read_raw(raw, "DC transfer")
+            gates = data["v(g)"]
+            currents = [-i for i in data["i(vd)"]]
+            if len(gates) != 19 or not all(
+                isclose(v, i / 10, abs_tol=1e-8) for i, v in enumerate(gates)
+            ):
+                raise ValueError(
+                    "Ngspice did not return the complete requested gate sweep."
+                )
+            if not currents[-1] > max(0, currents[0]):
+                raise ValueError(
+                    "The measured NMOS drain current did not increase with gate voltage."
+                )
+            return dict(
+                result,
+                status="PASS",
+                point_count=len(gates),
+                gate_V=gates,
+                drain_A=currents,
+            )
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        return dict(result, status="FAIL", error=str(exc))
 
 
 def validate(s, graph, progress=lambda _: None, ensure_active=lambda: None):
@@ -164,11 +246,25 @@ def validate(s, graph, progress=lambda _: None, ensure_active=lambda: None):
             ["generic", "edit"],
         )
     root, lib, exe = paths()
-    if not lib.is_file():
+    if settings.PDK_NAME.strip().casefold() != "sky130a":
+        check(
+            "Configured PDK",
+            s["pdk"],
+            settings.PDK_NAME,
+            "NOT_VERIFIED",
+            "PDK_NAME",
+            "Configure the requested PDK before retrying.",
+        )
+        return report(
+            "WAITING_FOR_INPUT",
+            "Configured PDK differs from requested SKY130A.",
+            blocked,
+        )
+    if not lib.is_file() or not lib.is_relative_to(root):
         check(
             "Model library",
-            "sky130.lib.spice",
-            "Missing",
+            "Library within the configured PDK",
+            lib.as_posix(),
             "NOT_VERIFIED",
             "open_pdks",
             "Configure SKY130A_PATH and retry.",
@@ -176,7 +272,9 @@ def validate(s, graph, progress=lambda _: None, ensure_active=lambda: None):
         return report("WAITING_FOR_INPUT", MISSING, blocked)
     if re.search(r'["\r\n]', str(lib)):
         raise ValueError("Invalid PDK path. Configure a valid installation directory.")
-    check("Model library", "open_pdks", "sky130.lib.spice", "PASS", "libs.tech/ngspice")
+    check(
+        "Model library", "open_pdks", lib.as_posix(), "PASS", "Configured library file"
+    )
     if s["circuit_type"] == RC:
         check(
             "Passive mapping",
@@ -238,7 +336,7 @@ def validate(s, graph, progress=lambda _: None, ensure_active=lambda: None):
         )
     library = lib.read_text(errors="ignore")
     for corner in dict.fromkeys(s.get("corners", ["tt"])):
-        if not re.fullmatch("tt|ff|ss|sf|fs", corner) or not re.search(
+        if not re.fullmatch(r"[a-zA-Z0-9_]{1,32}", corner) or not re.search(
             rf"(?im)^\.lib\s+{corner}\s*$", library
         ):
             check(
@@ -343,8 +441,10 @@ def validate(s, graph, progress=lambda _: None, ensure_active=lambda: None):
             "Compatibility blocked. Review failed checks and revise or retry.",
             blocked,
         )
-    return report(
+    result = report(
         "COMPLETED",
         "SKY130A schematic model checks passed. No DRC, LVS or performance sign-off.",
         [],
     )
+    result["model_library"] = lib.as_posix()
+    return result

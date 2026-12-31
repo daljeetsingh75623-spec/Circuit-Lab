@@ -23,3 +23,5 @@ Run `npx playwright install chromium` once and then `npm test`. To use an instal
 ## Try connected chat
 
 Open [Chat](http://127.0.0.1:5176/chat.html) and enter “Design a five-stage CMOS ring oscillator using IC04.” Send “Use SKY130A.” Review the saved checks and architecture before approving. For an ideal network, try “RC low-pass filter with 1 kΩ and 100 nF.” Choose Start Local Demo explicitly for a browser-only draft. The original demo workspaces and standalone requirements editor remain separate from approved workflow revisions.
+
+See the [electrical simulation guide](NGSPICE.md) for Ngspice setup, the revision API, measured acceptance results and execution logs.

@@ -135,16 +135,26 @@ def extract(prompt, previous=None):
             position=position if position >= 0 else None,
         )
 
+    analyses=[]
+    for clause in re.split(r"[.;\n]",prompt.lower()):
+        if re.search(r"\b(?:run|perform|include|simulate|plot|measure|use)\b",clause) and not re.search(r"\b(?:not|skip|avoid|omit|without)\b",clause):
+            for name,pattern in [("tran",r"\btransient\b|step response"),("ac",r"\bac analysis\b|frequency response"),
+                                 ("op",r"operating point"),("noise",r"\bnoise analysis\b"),("dc",r"\bdc sweep\b")]:
+                if re.search(pattern,clause):
+                    analyses.append(name)
+    if analyses:
+        put("requested_analyses",list(dict.fromkeys(analyses)),", ".join(analyses))
     if kind:
         put("circuit_type", kind, kind, "user" if classify(text) else "knowledge base")
     if ref:
         put("reference", ref, ref)
     pdk = re.search(
-        r"\b(sky[ -]?130a?|gpdk\d+|gf180\w*|tsmc\w+)\b|\b(?:target )?pdk\s*(?:is |to |[:=] *)?([a-z][\w-]*\d\w*)",
+        r"\b(sky[ -]?130\w*|gpdk\d+|gf180\w*|tsmc\w+)\b|\b(?:target )?pdk\s*(?:is |to |[:=] *)?([a-z][\w-]*\d\w*)",
         low,
     )
     if pdk:
-        put("pdk", "SKY130A" if "sky" in pdk[0] else pdk[1] or pdk[2], pdk[0])
+        name = pdk[1] or pdk[2]
+        put("pdk", "SKY130A" if re.fullmatch(r"sky[ -]?130a?", name) else name, pdk[0])
         put("generic", False, pdk[0])
     if re.search(r"\bgeneric (?:simulation|models?|mosfet|level)", low):
         put(
@@ -398,6 +408,18 @@ def extract(prompt, previous=None):
             m[1],
             m[3] + m[4],
         )
+        if key in {"gain_dB","phase_margin_deg","power_W","frequency_Hz","bandwidth_Hz"}:
+            tolerance=re.match(r"\s*(?:±|\+/-)\s*(\d+(?:\.\d+)?)\s*%",after)
+            if tolerance:
+                source[key]["tolerance_percent"]=float(tolerance[1])
+            qualifier = re.split(r"[.;\n,]",before)[-1]
+            for pattern,op in [(r"at least|minimum|>=|≥",">="),(r"at most|maximum|<=|≤","<="),
+                               (r"greater than|above|>",">"),(r"less than|below|<","<")]:
+                if re.search(pattern,qualifier):
+                    source[key]["operator"] = op
+                    break
+            if key=="bandwidth_Hz" and re.search(r"unity.gain|gbw",qualifier+" "+after[:22]):
+                source[key]["metric"]="unity_gain_bandwidth_Hz"
         if not m[2]:
             spec.pop(key + "_max", None)
             source.pop(key + "_max", None)

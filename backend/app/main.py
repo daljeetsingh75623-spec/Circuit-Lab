@@ -28,6 +28,8 @@ from app.services.workflow_manager import recover
 async def lifespan(app):
     if get_db not in app.dependency_overrides:
         recover(engine)
+        from app.services.revision_simulation import recover_simulations
+        recover_simulations(engine)
     yield
 
 
