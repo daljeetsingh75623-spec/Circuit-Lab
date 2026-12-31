@@ -27,6 +27,8 @@ from app.services.workflow_manager import recover
 @asynccontextmanager
 async def lifespan(app):
     if get_db not in app.dependency_overrides:
+        from app.core.database import ensure_nullable_design_project_id
+        ensure_nullable_design_project_id(engine)
         recover(engine)
     yield
 

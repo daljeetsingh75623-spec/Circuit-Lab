@@ -117,11 +117,28 @@ function Home({ go, add }) {
 }
 function Projects({ list, open, remove }) {
   const [threads, setThreads] = useState([]);
+  const [backendProjects, setBackendProjects] = useState([]);
   useEffect(() => {
     request("/conversations")
       .then(setThreads)
       .catch(() => setThreads(null));
+    request("/projects")
+      .then((rows) => setBackendProjects(Array.isArray(rows) ? rows : []))
+      .catch(() => setBackendProjects([]));
   }, []);
+  const [deleteError, setDeleteError] = useState("");
+  async function deleteBackendProject(bp) {
+    if (!window.confirm(`Delete project "${bp.name}" and all of its chats and design data?`)) {
+      return;
+    }
+    setDeleteError("");
+    try {
+      await request("/projects/" + encodeURIComponent(bp.id), { method: "DELETE" });
+      setBackendProjects((prev) => prev.filter((p) => p.id !== bp.id));
+    } catch (err) {
+      setDeleteError(err?.message || "Failed to delete project.");
+    }
+  }
   async function deleteThread(id) {
     try {
       await request("/conversations/" + encodeURIComponent(id), { method: "DELETE" });
@@ -145,30 +162,41 @@ function Projects({ list, open, remove }) {
         </button>
       </div>
       <div className="stack">
+        {deleteError && (
+          <p role="alert" style={{ color: "var(--red)" }}>
+            {deleteError}
+          </p>
+        )}
         {threads === null && (
           <p>Backend Disconnected · Showing local projects</p>
         )}
-        {threads?.map((t) => (
-          <div className="row card" key={t.id}>
-            <h2>{t.name}</h2>
+        {backendProjects.map((bp) => (
+          <div className="row card" key={bp.id}>
+            <div>
+              <h2>{bp.name}</h2>
+              <small>Project</small>
+            </div>
             <div className="flex">
               <button
-                onClick={() => location.assign("chat.html?conversation=" + t.id)}
+                onClick={() => location.assign("chat.html?project=" + bp.id)}
               >
-                Open conversation
+                Open project
               </button>
               <button
                 type="button"
                 className="plain"
                 style={{ color: "var(--red)" }}
-                onClick={() => deleteThread(t.id)}
+                onClick={() => deleteBackendProject(bp)}
               >
                 Delete
               </button>
             </div>
           </div>
         ))}
-        {list.map((x, j) => (
+        {threads !== null && backendProjects.length === 0 && (
+          <p className="muted">No projects yet. Click "+ New project" to create one.</p>
+        )}
+        {threads === null && list.map((x, j) => (
           <div className="row card" key={j}>
             <div>
               <h2>{x.name}</h2>

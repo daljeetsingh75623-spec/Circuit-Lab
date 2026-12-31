@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.core.config import settings
 from app.services.llm_provider import get_llm_provider
+from app.services.spice_runner import detect_simulator
 
 router = APIRouter(tags=["health"])
 
@@ -11,8 +12,9 @@ router = APIRouter(tags=["health"])
 @router.get("/eda/status")
 def eda_tool_status() -> dict:
     """Report availability of external EDA tools."""
-    tools = {}
-    for name in ("ngspice", "klayout", "magic", "netgen"):
+    ng_path = detect_simulator()
+    tools = {"ngspice": {"available": ng_path is not None, "path": ng_path}}
+    for name in ("klayout", "magic", "netgen"):
         path = shutil.which(name)
         tools[name] = {"available": path is not None, "path": path}
     return {"tools": tools}

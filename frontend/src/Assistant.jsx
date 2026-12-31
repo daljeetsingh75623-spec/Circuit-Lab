@@ -178,7 +178,17 @@ export default function Assistant() {
         if (stop) return;
         setOffline(false);
         setDiagnostics(diag);
-        setProjects(list);
+        const safeList = Array.isArray(list) ? list : [];
+        setProjects(safeList);
+        setProjectsList(safeList);
+        const requestedProjectId = params.get("project");
+        if (requestedProjectId) {
+          const targetProj = safeList.find((p) => p.id === requestedProjectId);
+          if (targetProj) {
+            setActiveProject(targetProj);
+            setExpandedProjects((prev) => ({ ...prev, [targetProj.id]: true }));
+          }
+        }
         setChats((prev) => {
           const validIds = new Set(threads.map((t) => t.id));
           const kept = prev.filter((c) => c.local || validIds.has(c.id));
@@ -270,6 +280,13 @@ export default function Assistant() {
     follow.current = true;
     setJump(false);
     setId(t?.id || "");
+    if (t) {
+      const proj =
+        projectsList.find((p) => p.id === t.projectId) ||
+        projects.find((p) => p.id === t.projectId) ||
+        null;
+      setActiveProject(proj);
+    }
     setDialog("");
     setInput("");
     setName("");
@@ -294,11 +311,13 @@ export default function Assistant() {
     }
   }
   async function start(title, project) {
-    const p = project || (await createProject(title));
-    const designs = project ? await listProjectDesigns(p.id) : [];
-    const d = designs[0] || (await createDesign(p.id, title));
-    if (designs.length) return request("/conversations/" + d.id + "/messages");
-    return { id: d.id, name: title, projectId: p.id, messages: [] };
+    return request("/conversations", {
+      method: "POST",
+      body: JSON.stringify({
+        name: title,
+        project_id: project?.id ?? null,
+      }),
+    });
   }
   function choose(title, project) {
     run(async () => {
@@ -322,7 +341,7 @@ export default function Assistant() {
     if (!text || busy || (offline === true && !active?.local)) return;
     run(async () => {
       setPending(text);
-      const t = active || (await start(text.slice(0, 56)));
+      const t = active || (await start(text.slice(0, 56), activeProject));
       if (!active) {
         merge(t);
         setId(t.id);
@@ -386,7 +405,7 @@ export default function Assistant() {
   const empty =
     !active?.messages?.length && !pending && !active?.archive && !active?.stub;
   const existing = chats.filter(
-    (c) => c.local || !projects.some((p) => p.id === c.projectId),
+    (c) => c.local || !c.projectId || !projects.some((p) => p.id === c.projectId),
   );
   const archive = active?.archive;
   const [menuId, setMenuId] = useState(null);
@@ -400,6 +419,7 @@ export default function Assistant() {
   const [editingProject, setEditingProject] = useState(null);
   const [creatingProject, setCreatingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
+  const [projectError, setProjectError] = useState("");
   const [deletingProject, setDeletingProject] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null); // { id, name }
 
@@ -471,7 +491,10 @@ export default function Assistant() {
                 <Button
                   icon="edit"
                   disabled={busy}
-                  onClick={() => select(null)}
+                  onClick={() => {
+                    select(null);
+                    setActiveProject(null);
+                  }}
                 >
                   New chat
                 </Button>
@@ -550,7 +573,10 @@ export default function Assistant() {
                           <button
                             type="button"
                             title={proj.name}
-                            onClick={() => setActiveProject(proj)}
+                            onClick={() => {
+                              setActiveProject(proj);
+                              select(null);
+                            }}
                             style={{
                               flex: 1,
                               minWidth: 0,
@@ -911,6 +937,11 @@ export default function Assistant() {
               {empty && (
                 <div className="eaWelcome">
                   <Icon name="chip" size={36} />
+                  {activeProject && (
+                    <div className="eaProjectBadge" style={{ fontSize: 13, fontWeight: 600, color: "var(--accent)", marginBottom: 4 }}>
+                      New chat in {activeProject.name}
+                    </div>
+                  )}
                   <h1>What would you like to design?</h1>
                   <p>Describe your circuit and its performance targets.</p>
                 </div>
@@ -1053,25 +1084,55 @@ export default function Assistant() {
         </main>
       </div>
       {creatingProject && (
-        <Modal title="New project" close={() => setCreatingProject(false)}>
+        <Modal
+          title="New project"
+          close={() => {
+            setProjectError("");
+            setCreatingProject(false);
+          }}
+        >
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               const name = newProjectName.trim();
               if (!name) return;
+              setProjectError("");
               try {
                 const created = await request("/projects", {
                   method: "POST",
                   body: JSON.stringify({ name }),
                 });
                 setProjectsList((prev) => [created, ...prev]);
+                setProjects((prev) => [created, ...prev]);
                 setExpandedProjects((prev) => ({ ...prev, [created.id]: true }));
                 setActiveProject(created);
-              } catch {
-                // Ignore
+                select(null);
+                setCreatingProject(false);
+                setNewProjectName("");
+                return;
+                const design = await request(
+                  `/projects/${encodeURIComponent(created.id)}/designs`,
+                  {
+                    method: "POST",
+                    body: JSON.stringify({
+                      design_name: name,
+                      circuit_type: "analog",
+                    }),
+                  },
+                );
+                const newChat = {
+                  id: design.id,
+                  projectId: created.id,
+                  name,
+                  messages: [],
+                };
+                setChats((prev) => [newChat, ...prev]);
+                select(newChat);
+                setNewProjectName("");
+                setCreatingProject(false);
+              } catch (err) {
+                setProjectError(err.message || "Failed to create project.");
               }
-              setNewProjectName("");
-              setCreatingProject(false);
             }}
             style={{ display: "grid", gap: 12 }}
           >
@@ -1082,8 +1143,19 @@ export default function Assistant() {
               onChange={(e) => setNewProjectName(e.target.value)}
               autoFocus
             />
+            {projectError && (
+              <p role="alert" style={{ color: "var(--red)", fontSize: 13 }}>
+                {projectError}
+              </p>
+            )}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <button type="button" onClick={() => setCreatingProject(false)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setProjectError("");
+                  setCreatingProject(false);
+                }}
+              >
                 Cancel
               </button>
               <button type="submit" className="primary">
@@ -1155,8 +1227,8 @@ export default function Assistant() {
       {deletingProject && (
         <Modal title="Delete project?" close={() => setDeletingProject(null)}>
           <p className="muted" style={{ marginBottom: 16 }}>
-            Are you sure you want to delete <strong>{deletingProject.name}</strong>? Its
-            conversations will be preserved as standalone chats in <strong>Chats</strong>.
+            Are you sure you want to delete <strong>{deletingProject.name}</strong>? This
+            will permanently delete the project and all of its chats and design data.
           </p>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button type="button" onClick={() => setDeletingProject(null)}>
@@ -1168,19 +1240,20 @@ export default function Assistant() {
               style={{ background: "var(--red)", borderColor: "var(--red)", color: "#0c1016" }}
               onClick={async () => {
                 const pid = deletingProject.id;
-                setDeletingProject(null);
                 try {
                   await request(`/projects/${encodeURIComponent(pid)}`, {
                     method: "DELETE",
                   });
-                } catch {
-                  // Ignore
+                  setDeletingProject(null);
+                  setProjectsList((prev) => prev.filter((p) => p.id !== pid));
+                  setProjects((prev) => prev.filter((p) => p.id !== pid));
+                  setChats((prev) => prev.filter((c) => c.projectId !== pid));
+                  if (activeProject?.id === pid) setActiveProject(null);
+                  if (active?.projectId === pid) select(null);
+                } catch (err) {
+                  setDeletingProject(null);
+                  setError(err?.message || "Failed to delete project.");
                 }
-                setProjectsList((prev) => prev.filter((p) => p.id !== pid));
-                setChats((prev) =>
-                  prev.map((c) => (c.projectId === pid ? { ...c, projectId: null } : c)),
-                );
-                if (activeProject?.id === pid) setActiveProject(null);
               }}
             >
               Delete project

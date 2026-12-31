@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import tempfile
@@ -10,10 +11,24 @@ from app.schemas.simulation import SimulationMetric, SimulationRunResult, Simula
 from app.services.spice_parser import parse_ngspice_output
 from app.services.testbench_builder import build_testbench_deck
 
+_DEFAULT_NGSPICE_PATHS = (
+    r"C:\Users\Daljeet Singh\Documents\projects\ngspice-47_64\Spice64\bin\ngspice_con.exe",
+    r"C:\Users\Daljeet Singh\Documents\projects\ngspice-47_64\Spice64\bin\ngspice.exe",
+)
+
 
 def detect_simulator() -> str | None:
     """Return path to ngspice executable if installed, else None."""
-    return shutil.which("ngspice")
+    env_path = os.environ.get("NGSPICE_PATH")
+    if env_path and Path(env_path).is_file():
+        return env_path
+    found = shutil.which("ngspice_con") or shutil.which("ngspice")
+    if found:
+        return found
+    for candidate in _DEFAULT_NGSPICE_PATHS:
+        if Path(candidate).is_file():
+            return candidate
+    return None
 
 
 def execute_simulation(

@@ -38,17 +38,52 @@ class RenameConversation(BaseModel):
 
 class MoveConversation(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
-    project_id: str = Field(min_length=1, max_length=36)
+    project_id: str | None = Field(default=None, max_length=36)
+
+
+class CreateConversation(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str = Field(default="New chat", min_length=1, max_length=255)
+    project_id: str | None = Field(default=None, max_length=36)
+    circuit_type: str = Field(default="analog", min_length=1, max_length=100)
+
+
+@router.post("/conversations", status_code=201)
+def create_conversation(payload: CreateConversation, db: Session = database):
+    if payload.project_id is not None:
+        project = db.get(Project, payload.project_id)
+        if not project:
+            raise HTTPException(404, "Project not found.")
+    design = Design(
+        project_id=payload.project_id,
+        design_name=payload.name,
+        circuit_type=payload.circuit_type,
+    )
+    db.add(design)
+    db.commit()
+    db.refresh(design)
+    return {
+        "id": design.id,
+        "projectId": design.project_id,
+        "name": design.design_name,
+        "messages": [],
+    }
 
 
 @router.get("/conversations")
-def conversations(db: Session = database):
-    rows = (
+def conversations(q: str | None = None, db: Session = database):
+    query = (
         db.query(Design.id, Design.project_id, Design.design_name)
         .join(Event, Event.conversation_id == Design.id)
         .filter(Event.message.isnot(None))
-        .group_by(Design.id, Design.project_id, Design.design_name)
-        .order_by(func.max(Event.id).desc())
+    )
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        query = query.filter(
+            (Design.design_name.ilike(term)) | (Event.message.ilike(term))
+        )
+    rows = query.group_by(Design.id, Design.project_id, Design.design_name).order_by(
+        func.max(Event.id).desc()
     )
     return [{"id": cid, "projectId": pid, "name": name} for cid, pid, name in rows]
 
@@ -68,12 +103,17 @@ def move_conversation(cid: str, payload: MoveConversation, db: Session = databas
     d = db.get(Design, cid)
     if not d:
         raise HTTPException(404, "Conversation not found.")
-    p = db.get(Project, payload.project_id)
-    if not p:
-        raise HTTPException(404, "Target project not found.")
-    if d.project_id == payload.project_id:
-        raise HTTPException(400, "Conversation is already in this project.")
-    d.project_id = payload.project_id
+    if payload.project_id is None:
+        if d.project_id is None:
+            raise HTTPException(400, "Conversation is already standalone.")
+        d.project_id = None
+    else:
+        p = db.get(Project, payload.project_id)
+        if not p:
+            raise HTTPException(404, "Target project not found.")
+        if d.project_id == payload.project_id:
+            raise HTTPException(400, "Conversation is already in this project.")
+        d.project_id = payload.project_id
     db.commit()
     return {"id": d.id, "projectId": d.project_id, "name": d.design_name}
 

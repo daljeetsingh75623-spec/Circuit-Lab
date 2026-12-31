@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.models.conversation import Event, Run
 from app.models.design import Design
 from app.models.project import Project
 from app.schemas.project import ProjectCreate, ProjectResponse, ProjectUpdate
@@ -59,15 +60,26 @@ def update_project(
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(project_id: str, db: Session = Depends(get_db)) -> None:
-    """Delete a project while preserving its conversations as standalone chats."""
+    """Delete a project and all of its designs, conversations, events, and runs."""
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project '{project_id}' not found.",
         )
-    db.query(Design).filter(Design.project_id == project_id).update(
-        {Design.project_id: None}, synchronize_session=False
-    )
+    design_ids = [
+        row[0]
+        for row in db.query(Design.id).filter(Design.project_id == project_id).all()
+    ]
+    if design_ids:
+        db.query(Event).filter(Event.conversation_id.in_(design_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(Run).filter(Run.conversation_id.in_(design_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(Design).filter(Design.id.in_(design_ids)).delete(
+            synchronize_session=False
+        )
     db.delete(project)
     db.commit()
