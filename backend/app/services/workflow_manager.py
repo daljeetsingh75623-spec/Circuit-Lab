@@ -362,7 +362,19 @@ def submit(db, cid, text, key, target=None):
         ):
             emit(db, d, old, "message", text, role="user", key=key, intent=action)
             if action == "approve" and not old.data.get("approved_at"):
-                old.data = dict(old.data, approved_at=now(), actions=["studio"])
+                from app.services import architecture_to_schematic
+
+                stages_copy = deepcopy(old.data["stages"])
+                arch_out = stages_copy[3]["output"] or {}
+                if arch_out.get("architecture_proposal"):
+                    converted = architecture_to_schematic.convert(
+                        arch_out["architecture_proposal"],
+                        old.data["spec"],
+                        old.data["stages"][1]["output"] or [],
+                        old.data["stages"][2]["output"] or {},
+                    )
+                    stages_copy[3]["output"] = {**arch_out, **converted}
+                old.data = dict(old.data, stages=stages_copy, approved_at=now(), actions=["studio"])
                 emit(
                     db,
                     d,
@@ -783,36 +795,44 @@ def execute(engine, rid):
                     return
                 continue
             else:
+                from app.schemas.requirements import RequirementsAnalysisResult
+                from app.services import architecture_analyzer
+
                 report = data["stages"][2]["output"]
-                graph = deepcopy(report.get("validated_graph")) or build(
-                    s, data["stages"][1]["output"]
-                )
+                matches = data["stages"][1]["output"] or []
                 sky = report["status"] == "COMPLETED"
-                library = (report.get("model_library") or compatibility.paths()[1].as_posix()) if sky else None
-                netlist = render(
-                    graph,
-                    library,
-                    s.get("corners", ["tt"])[0],
+                reqs = RequirementsAnalysisResult(
+                    raw_prompt=s.get("circuit_type") or "Analog Circuit",
+                    circuit_type=s.get("circuit_type") or "Analog Circuit",
+                    supply_voltage=f"{s['supply_V']} V" if s.get("supply_V") is not None else None,
+                    pdk_name="SKY130A" if sky else "generic",
+                    topology=s.get("topology"),
                 )
-                if sky:
-                    for d in graph["devices"]:
-                        if "model" in d:
-                            d["model"] = SKY[d["model"]]
-                out = dict(
-                    **graph,
-                    netlist=netlist,
-                    model_library=library,
-                    technology="SKY130A" if sky else "Generic / ideal",
-                    supply_V=s.get("supply_V"),
-                    summary=report["summary"],
-                    warnings=[
+                proposal = architecture_analyzer.generate_architecture(reqs, use_llm=False)
+                proposal_dict = proposal.model_dump(mode="json")
+                out = {
+                    "architecture_proposal": proposal_dict,
+                    "topology": proposal_dict.get("topology_name") or proposal_dict.get("topology") or s.get("circuit_type"),
+                    "blocks": [b["name"] for b in proposal_dict["blocks"]],
+                    "connections": proposal_dict["connections"],
+                    "signals": proposal_dict["signals"],
+                    "ip_references": [m["asset"]["design_id"] for m in matches if m.get("asset")],
+                    "pdk_compatibility": {
+                        "status": report["status"],
+                        "summary": report["summary"],
+                        "technology": "SKY130A" if sky else "Generic / ideal",
+                    },
+                    "technology": "SKY130A" if sky else "Generic / ideal",
+                    "supply_V": s.get("supply_V"),
+                    "summary": report["summary"],
+                    "warnings": [
                         c["explanation"]
                         for c in report["checks"]
                         if c["status"] == "WARNING"
                     ],
-                    targets={k: v for k, v in s.items() if k != "parameters"},
-                )
-                msg = "Your circuit architecture is ready for review."
+                    "targets": {k: v for k, v in s.items() if k != "parameters"},
+                }
+                msg = "Your circuit architecture proposal is ready for review."
             checkpoint(
                 engine,
                 rid,

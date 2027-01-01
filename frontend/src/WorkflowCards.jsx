@@ -235,7 +235,7 @@ export function Card({ message: m }) {
               <tr key={k}>
                 <th>{k.replaceAll("_", " ")}</th>
                 <td>{v.original}</td>
-                <td>{String(v.value)}</td>
+                <td>{String(v.normalized ?? v.value ?? v.original ?? "")}</td>
                 <td>{v.source}</td>
               </tr>
             ))}
