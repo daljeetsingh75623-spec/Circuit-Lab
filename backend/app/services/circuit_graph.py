@@ -4,6 +4,21 @@ import re
 
 SKY = {"N": "sky130_fd_pr__nfet_01v8", "P": "sky130_fd_pr__pfet_01v8"}
 RC = "RC Low-pass Filter"
+SUPPORTED_TEMPLATES = {
+    RC,
+    "Ring Oscillator",
+    "Differential Amplifier",
+    "Current Mirror",
+    "LDO",
+}
+
+
+def has_template(kind: str | None) -> bool:
+    """Return True if the circuit type has a built-in connectivity template."""
+    if not kind:
+        return True
+    k = kind.strip()
+    return k in SUPPORTED_TEMPLATES or k.lower() in {"ldo", "low-dropout regulator"}
 
 
 def build(s, matches):
@@ -99,6 +114,43 @@ def build(s, matches):
         ]
         blocks = ["Diode-connected reference", "Output device"]
         directives = [f".dc Vtest 0 {v} 0.01", ".print dc i(Vtest)"]
+    elif kind.lower() in ("ldo", "low-dropout regulator"):
+        vref = s.get("vref_V") or s.get("reference_V") or round(v * 0.5, 4)
+        vout = s.get("output_V") or s.get("vout_V") or vref
+        rfb2 = s.get("rfb2_ohm", 100e3)
+        rfb1 = s.get(
+            "rfb1_ohm",
+            rfb2 * max((vout - vref) / vref, 0.1) if vout > vref else 100e3,
+        )
+        cout = s.get("load_F") or s.get("cout_F") or s.get("capacitance_F") or 1e-6
+        bias = s.get("bias_A", 2e-5)
+        lines = [
+            f"Vdd vdd 0 {v}",
+            f"Vref vref 0 {vref}",
+            "M1 a vref tail 0 N W=10u L=0.5u",
+            "M2 ea_out fb tail 0 N W=10u L=0.5u",
+            "M3 a a vdd vdd P W=20u L=0.5u",
+            "M4 ea_out a vdd vdd P W=20u L=0.5u",
+            "M5 tail bias 0 0 N W=10u L=0.5u",
+            "M6 bias bias 0 0 N W=10u L=0.5u",
+            f"Iref vdd bias {bias}",
+            "Mp out ea_out vdd vdd P W=20u L=0.5u",
+            f"Rfb1 out fb {rfb1}",
+            f"Rfb2 fb 0 {rfb2}",
+            f"Cout out 0 {cout}",
+        ]
+        if s.get("load_ohm") or s.get("rload_ohm"):
+            lines.append(f"Rload out 0 {s.get('load_ohm') or s.get('rload_ohm')}")
+        elif s.get("load_A"):
+            lines.append(f"Rload out 0 {vout / s['load_A']}")
+        blocks = [
+            "Error amplifier (unverified initial estimates)",
+            "PMOS pass device (unverified initial estimates)",
+            "Feedback divider",
+            "Reference input (unverified estimate)",
+            "Output capacitor",
+        ]
+        directives = [f".dc Vdd {v} {v} 0.1", ".op", ".print dc v(out) v(fb)"]
     elif ref:
         if s.get("reference") and s["reference"] != ref["design_id"]:
             raise ValueError(

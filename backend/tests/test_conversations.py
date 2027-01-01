@@ -300,7 +300,6 @@ def test_restart_after_process_exit(tmp_path):
     env = dict(
         os.environ,
         DATABASE_URL=f"sqlite:///{(tmp_path / 'restart.db').as_posix()}",
-        GROQ_API_KEY="",
         LLM_API_KEY="",
     )
     cwd = Path(__file__).resolve().parents[1]

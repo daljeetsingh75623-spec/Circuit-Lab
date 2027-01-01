@@ -1,0 +1,98 @@
+CIRCUIT LAB  /  FIVE INDEPENDENT CHATBOT PROMPTS
+
+Copy one block from BEGIN through END into a fresh design chat. The PDF is not required. These are educational, nominal Level 1 simulations. The limits are regression checks only.
+
+—— IC01   Miller-compensated CMOS op-amp   /   PDF pages 1–3 ——
+BEGIN
+Build a two-stage Miller-compensated CMOS op-amp as a unity-gain buffer with eight MOSFETs.
+Use a matched 10 um NMOS pair M1/M2 with common source tail. Connect M1 gate to out and drain to a. Connect M2 gate to in and drain to x. Load the pair with a 20 um PMOS mirror from VDD. Diode-connect M3 at a and connect M4 gate to a and drain to x.
+Feed 20 uA from VDD into diode-connected 5 um NMOS M8 at b. Use b to drive grounded NMOS sinks M5 (10 um, drain tail) and M7 (20 um, drain out). Drive out with 80 um PMOS M6 from VDD, gate x. Place Cc = 2 pF between x and out and a separate Cl = 2 pF from out to ground.
+Drive in with Vin PULSE(0.9 0.92 100n 2n 2n 500n 1u). Run .tran 1n 500n and plot in and out.
+
+Use VDD = 1.8 V, ground = 0, temperature = 27 C and L = 0.5 um for every MOSFET. All transistor sizes above are widths. Tie NMOS bulks to ground and PMOS bulks to VDD. Use these generic models exactly.
+.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)
+.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)
+
+Check all four conditions.
+IC01-01  At 90 ns, out = 0.900 V within 1 mV.
+IC01-02  Largest sampled overshoot above 0.920 V < 1 mV.
+IC01-03  Maximum absolute error from 0.920 V over 200–500 ns <= 100 uV.
+IC01-04  At 500 ns, out = 0.920 V within 1 mV.
+
+Generate the labeled transistor schematic (SVG) and standalone ngspice deck (.cir) from the same connections. Show VDD above ground, aligned branches, junction dots, device IDs and values. Verify every drain, gate, source and bulk against the deck. Keep the given topology and values fixed. Run ngspice if available and return the plot and a table with test ID, measured value, limit and PASS/FAIL. Decide using unrounded values. Mark missing measurements NOT RUN and give the reason. Return the schematic and deck even if simulation is unavailable.
+END
+
+—— IC02   Differential CTLE   /   PDF pages 4–6 ——
+BEGIN
+Build a symmetric differential continuous-time linear equalizer (CTLE) with five NMOS devices.
+Use 20 um input devices M1 and M2. Connect M1 gate to ip, drain to on, source to sp. Connect M2 gate to im, drain to op, source to sm. Use separate 10 um grounded sinks M3 and M4 at sp and sm, both gated by b. Feed 100 uA from VDD into diode-connected 10 um NMOS M5 at b with grounded source.
+Place one shared 1 kOhm resistor in parallel with 2 pF directly between sp and sm. Give op and on each a 4 kOhm resistor to VDD and 30 fF to ground.
+Bias ip and im at 1 V DC. Apply AC magnitudes of 0.5 V each at 0 and 180 degrees respectively. Run .ac dec 40 1meg 10gig. Plot 20*log10(abs((V(op)-V(on))/(V(ip)-V(im)))) using complex voltages. Find the maximum on the sampled grid, separate from the RC zero.
+
+Use VDD = 1.8 V, ground = 0, temperature = 27 C and L = 0.5 um for every MOSFET. All transistor sizes above are widths. Tie NMOS bulks to ground and PMOS bulks to VDD. Use these generic models exactly.
+.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)
+.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)
+
+Check all four conditions.
+IC02-01  Gain at 1 MHz is 9–11 dB.
+IC02-02  Peak gain minus gain at 1 MHz >= 3 dB.
+IC02-03  Peak frequency is 100–600 MHz.
+IC02-04  Gain at 10 GHz < 0 dB.
+
+Generate the labeled transistor schematic (SVG) and standalone ngspice deck (.cir) from the same connections. Show VDD above ground, aligned branches, junction dots, device IDs and values. Verify every drain, gate, source and bulk against the deck. Keep the given topology and values fixed. Run ngspice if available and return the plot and a table with test ID, measured value, limit and PASS/FAIL. Decide using unrounded values. Mark missing measurements NOT RUN and give the reason. Return the schematic and deck even if simulation is unavailable.
+END
+
+—— IC03   StrongARM dynamic comparator   /   PDF pages 7–9 ——
+BEGIN
+Build an 11-transistor StrongARM dynamic comparator with low-clock precharge and high-clock evaluation.
+Use matched 5 um NMOS M1/M2 with gates ip/im, drains a/b respectively and common source t. Use a 10 um clocked NMOS M11 from t to ground. For regeneration, connect 4 um NMOS M3 from q to a with gate qb and M4 from qb to b with gate q. Add 8 um PMOS M5/M6 from VDD to q/qb with gates qb/q respectively. Use four 3 um PMOS M7 through M10 from VDD to a, b, q and qb respectively, all gated by clk.
+Add shunt capacitances to ground of 15 fF each at a and b, 30 fF each at q and qb, and 5 fF at t. Drive clk with PULSE(0 1.8 2n 50p 50p 4n 10n), ip with PULSE(0.91 0.89 8n 50p 50p 10n 20n) and im with 0.9 V DC. Run .tran 10p 17n and plot clk, q and qb. Linearly interpolate sample voltages. High requires >1.7 V and low requires <0.1 V.
+
+Use VDD = 1.8 V, ground = 0, temperature = 27 C and L = 0.5 um for every MOSFET. All transistor sizes above are widths. Tie NMOS bulks to ground and PMOS bulks to VDD. Use these generic models exactly.
+.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)
+.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)
+
+Check all four conditions.
+IC03-01  At 1 ns, (q, qb) = (high, high).
+IC03-02  At 5 ns, (q, qb) = (low, high).
+IC03-03  At 10 ns, (q, qb) = (high, high).
+IC03-04  At 15 ns, (q, qb) = (high, low).
+
+Generate the labeled transistor schematic (SVG) and standalone ngspice deck (.cir) from the same connections. Show VDD above ground, aligned branches, junction dots, device IDs and values. Verify every drain, gate, source and bulk against the deck. Keep the given topology and values fixed. Run ngspice if available and return the plot and a table with test ID, measured value, limit and PASS/FAIL. Decide using unrounded values. Mark missing measurements NOT RUN and give the reason. Return the schematic and deck even if simulation is unavailable.
+END
+
+—— IC04   Five-stage CMOS ring oscillator   /   PDF pages 10–12 ——
+BEGIN
+Build a five-stage CMOS ring oscillator using ten MOSFETs. Each inverter has a 4 um PMOS to VDD and a 2 um NMOS to ground, with common gates and common drains. Number devices in stage order with the PMOS first. Connect the stages in the sequence n5 -> n1 -> n2 -> n3 -> n4 -> n5. Load each output with 100 fF to ground. Keep the loop free of external drivers and buffers.
+Set initial voltages on n1 through n5 to 0, 1.8, 0, 1.8 and 0 V respectively using .ic. Run .tran 5p 10n uic and plot n1 and n2. After 2 ns, interpolate the rising 0.9 V crossings of n1 and count complete intervals between them. Compute frequency as 1/mean(period) and stage delay as 1/(10*frequency).
+
+Use VDD = 1.8 V, ground = 0, temperature = 27 C and L = 0.5 um for every MOSFET. All transistor sizes above are widths. Tie NMOS bulks to ground and PMOS bulks to VDD. Use these generic models exactly.
+.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)
+.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)
+
+Check all four conditions.
+IC04-01  At least 3 full periods after 2 ns.
+IC04-02  Minimum n1 after 2 ns < 0.1 V.
+IC04-03  Maximum n1 after 2 ns > 1.7 V.
+IC04-04  Mean oscillation frequency is 400–500 MHz.
+
+Generate the labeled transistor schematic (SVG) and standalone ngspice deck (.cir) from the same connections. Show VDD above ground, aligned branches, junction dots, device IDs and values. Verify every drain, gate, source and bulk against the deck. Keep the given topology and values fixed. Run ngspice if available and return the plot and a table with test ID, measured value, limit and PASS/FAIL. Decide using unrounded values. Mark missing measurements NOT RUN and give the reason. Return the schematic and deck even if simulation is unavailable.
+END
+
+—— IC05   Cascode current mirror   /   PDF pages 13–15 ——
+BEGIN
+Build a 1:1 cascode current mirror using four matched 10 um NMOS devices. Draw two stacked branches. In the reference branch diode-connect M1 at b with source grounded and M2 at c with source b. Inject 50 uA from VDD into c. In the output branch connect M3 drain to x, gate to b and source to ground. Connect M4 drain to out, gate to c and source to x.
+Place a DC voltage source Vtest with positive terminal at out and negative terminal grounded. Run .dc Vtest 0 1.8 0.01. Save I(Vtest) and V(x). Plot sink current = -I(Vtest) against V(out). Find the first sampled voltage in the 49.5 to 50.5 uA band without interpolation. Check saturation separately using device operating points wherever available.
+
+Use VDD = 1.8 V, ground = 0, temperature = 27 C and L = 0.5 um for every MOSFET. All transistor sizes above are widths. Tie NMOS bulks to ground and PMOS bulks to VDD. Use these generic models exactly.
+.model N NMOS (level=1 vto=0.42 kp=200u lambda=0.04)
+.model P PMOS (level=1 vto=-0.42 kp=100u lambda=0.04)
+
+Check all four conditions.
+IC05-01  Absolute sink current at 0 V < 1 uA.
+IC05-02  First point in the 1% band is at or below 0.5 V.
+IC05-03  Maximum absolute deviation from 50 uA over 0.8–1.8 V <= 1% of 50 uA.
+IC05-04  At 1.8 V, sink current is 49.5–50.5 uA.
+
+Generate the labeled transistor schematic (SVG) and standalone ngspice deck (.cir) from the same connections. Show VDD above ground, aligned branches, junction dots, device IDs and values. Verify every drain, gate, source and bulk against the deck. Keep the given topology and values fixed. Run ngspice if available and return the plot and a table with test ID, measured value, limit and PASS/FAIL. Decide using unrounded values. Mark missing measurements NOT RUN and give the reason. Return the schematic and deck even if simulation is unavailable.
+END

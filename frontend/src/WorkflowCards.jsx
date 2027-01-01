@@ -90,7 +90,7 @@ function Diagram({ devices }) {
             key={d.id}
             viewBox="0 0 190 130"
             role="img"
-            aria-label={d.id + " " + Object.entries(d.pins).join(" ")}
+            aria-label={d.id + " " + Object.entries(d.pins || {}).join(" ")}
           >
             <g fill="none" stroke="currentColor" strokeWidth="1.7">
               {mos ? (
@@ -191,7 +191,7 @@ export function Architecture({ a, studio }) {
         {a.devices.map((d) => (
           <p key={d.id}>
             {d.id} ·{" "}
-            {Object.entries(d.pins)
+            {Object.entries(d.pins || {})
               .map(([k, v]) => k + " = " + v)
               .join(" · ")}
           </p>
@@ -231,7 +231,7 @@ export function Card({ message: m }) {
             </tr>
           </thead>
           <tbody>
-            {Object.entries(a.parameters).map(([k, v]) => (
+            {Object.entries(a.parameters || {}).map(([k, v]) => (
               <tr key={k}>
                 <th>{k.replaceAll("_", " ")}</th>
                 <td>{v.original}</td>

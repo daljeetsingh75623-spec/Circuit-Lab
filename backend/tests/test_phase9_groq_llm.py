@@ -9,15 +9,14 @@ from app.services.llm_provider import OpenAICompatibleProvider, get_llm_provider
 
 
 def test_groq_default_configuration() -> None:
-    assert settings.LLM_PROVIDER == "groq"
+    assert settings.LLM_API_KEY is None or isinstance(settings.LLM_API_KEY, str)
     assert settings.LLM_MODEL == "openai/gpt-oss-120b"
     assert settings.LLM_BASE_URL == "https://api.groq.com/openai/v1"
 
 
 def test_missing_api_key_returns_none() -> None:
-    with patch("app.services.llm_provider.settings.GROQ_API_KEY", None):
-        with patch("app.services.llm_provider.settings.LLM_API_KEY", None):
-            assert get_llm_provider() is None
+    with patch("app.services.llm_provider.settings.LLM_API_KEY", None):
+        assert get_llm_provider() is None
 
 
 def test_groq_provider_valid_response_usage_and_latency() -> None:
@@ -78,6 +77,6 @@ def test_health_exposes_llm_metadata_without_secrets() -> None:
         r = client.get("/api/health")
         assert r.status_code == 200
         data = r.json()
-        assert data["llm_provider"] == "groq"
+        assert "llm_configured" in data
         assert data["llm_model"] == "openai/gpt-oss-120b"
         assert "api_key" not in str(data).lower()

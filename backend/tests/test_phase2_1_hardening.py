@@ -146,10 +146,7 @@ def test_pdk_validation_provenance_and_authoritative_metadata() -> None:
 
 def test_llm_provider_mocked_and_fallback(client: TestClient) -> None:
     # Missing API key -> None
-    with (
-        patch("app.services.llm_provider.settings.LLM_API_KEY", None),
-        patch("app.services.llm_provider.settings.GROQ_API_KEY", None),
-    ):
+    with patch("app.services.llm_provider.settings.LLM_API_KEY", None):
         assert get_llm_provider() is None
 
     provider = OpenAICompatibleProvider(

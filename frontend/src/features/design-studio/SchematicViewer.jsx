@@ -109,6 +109,64 @@ function SourceSymbol({ x, y, selected, highlighted, onClick, onHover, d }) {
   );
 }
 
+function ResSymbol({ x, y, selected, highlighted, onClick, onHover, d }) {
+  const stroke = selected ? "#54d9b1" : highlighted ? "#81b6ff" : "#e6edf7";
+  const sw = selected || highlighted ? 2.4 : 1.8;
+  return (
+    <g
+      transform={`translate(${x}, ${y})`}
+      style={{ cursor: "pointer" }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(d.id);
+      }}
+      onMouseEnter={() => onHover(d)}
+      onMouseLeave={() => onHover(null)}
+    >
+      <rect x="-18" y="-28" width="56" height="56" fill="transparent" />
+      <path
+        d="M0 -28 V-16 L7 -12 L-7 -6 L7 0 L-7 6 L7 12 L0 16 V28"
+        fill="none"
+        stroke={stroke}
+        strokeWidth={sw}
+        strokeLinejoin="round"
+      />
+      <text x="16" y="-4" fill={stroke} fontSize="11" fontWeight="600" fontFamily="var(--mono)">
+        {d.id}
+      </text>
+      <text x="16" y="10" fill="var(--sub)" fontSize="10" fontFamily="var(--mono)">
+        {d.value || "R"}
+      </text>
+    </g>
+  );
+}
+
+function CurrentSourceSymbol({ x, y, selected, highlighted, onClick, onHover, d }) {
+  const stroke = selected ? "#54d9b1" : highlighted ? "#81b6ff" : "#e6edf7";
+  const sw = selected || highlighted ? 2.4 : 1.8;
+  return (
+    <g
+      transform={`translate(${x}, ${y})`}
+      style={{ cursor: "pointer" }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(d.id);
+      }}
+      onMouseEnter={() => onHover(d)}
+      onMouseLeave={() => onHover(null)}
+    >
+      <circle cx="0" cy="0" r="18" fill="var(--bg)" stroke={stroke} strokeWidth={sw} />
+      <path d="M0 -28 V-18 M0 18 V28 M0 -10 V10 M-5 4 L0 11 L5 4" fill="none" stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
+      <text x="24" y="-4" fill={stroke} fontSize="11" fontWeight="600" fontFamily="var(--mono)">
+        {d.id}
+      </text>
+      <text x="24" y="10" fill="var(--sub)" fontSize="10" fontFamily="var(--mono)">
+        {d.value || "I"}
+      </text>
+    </g>
+  );
+}
+
 export default function SchematicViewer({
   architecture,
   spec,
@@ -149,13 +207,18 @@ export default function SchematicViewer({
   const capList = devices.filter((d) => d.id.startsWith("C"));
   const vSources = devices.filter((d) => d.id.startsWith("V"));
 
+  const isLdo =
+    devices.some((d) => d.id === "Mp") &&
+    devices.some((d) => d.id === "Rfb1");
+
   const isRingOsc =
-    (spec?.circuit_type || "").toLowerCase().includes("ring") ||
-    (pmosList.length >= 3 && pmosList.length === nmosList.length);
+    !isLdo &&
+    ((spec?.circuit_type || "").toLowerCase().includes("ring") ||
+      (pmosList.length >= 3 && pmosList.length === nmosList.length));
 
   const stages = isRingOsc ? pmosList.length : 0;
-  const vbWidth = isRingOsc ? Math.max(920, 220 + stages * 170) : Math.max(820, devices.length * 160);
-  const vbHeight = 420;
+  const vbWidth = isLdo ? 1040 : isRingOsc ? Math.max(920, 220 + stages * 170) : Math.max(820, devices.length * 160);
+  const vbHeight = isLdo ? 560 : 420;
 
   function handleWheel(e) {
     e.preventDefault();
@@ -200,7 +263,129 @@ export default function SchematicViewer({
         xmlns="http://www.w3.org/2000/svg"
       >
         <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`} style={{ transformOrigin: "center" }}>
-          {isRingOsc ? (
+          {isLdo ? (
+            (() => {
+              const byId = Object.fromEntries(devices.map((d) => [d.id, d]));
+              const wire = "var(--wire)";
+              const dot = (cx, cy) => <circle cx={cx} cy={cy} r="3.5" fill={wire} />;
+              const netLabel = (x, y, label, nodeKey) => (
+                <text
+                  x={x}
+                  y={y}
+                  fill={selectedNode === nodeKey ? "#54d9b1" : "#f0f4fa"}
+                  fontSize="12"
+                  fontWeight="700"
+                  fontFamily="var(--mono)"
+                  style={{ cursor: "pointer" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectNode?.(nodeKey);
+                  }}
+                >
+                  {label}
+                </text>
+              );
+              const sym = (Comp, id, x, y, extra = {}) =>
+                byId[id] ? (
+                  <Comp
+                    x={x}
+                    y={y}
+                    d={byId[id]}
+                    selected={selectedDevice === id}
+                    highlighted={deviceMatchesNode(byId[id])}
+                    onClick={onSelectDevice}
+                    onHover={setHovered}
+                    {...extra}
+                  />
+                ) : null;
+              return (
+                <>
+                  {/* VIN top rail & GND bottom rail */}
+                  <path d="M 80 60 H 592" stroke={wire} strokeWidth="2.5" />
+                  <path d="M 80 500 H 940" stroke={wire} strokeWidth="2.5" />
+                  {netLabel(86, 48, "VIN", "vdd")}
+                  {netLabel(86, 522, "GND", "0")}
+
+                  {/* Vdd source */}
+                  <path d="M 80 60 V 252 M 80 308 V 500" stroke={wire} strokeWidth="2" />
+                  {sym(SourceSymbol, "Vdd", 80, 280)}
+
+                  {/* Iref & M6 bias */}
+                  <path d="M 210 60 V 152 M 210 208 V 352 M 210 408 V 500" stroke={wire} strokeWidth="2" />
+                  {dot(210, 60)}
+                  {dot(210, 500)}
+                  {sym(CurrentSourceSymbol, "Iref", 210, 180)}
+                  {sym(MosSymbol, "M6", 198, 380, { pmos: false })}
+
+                  {/* Vref */}
+                  <path d="M 140 260 H 252 M 140 260 V 352 M 140 408 V 500" stroke={wire} strokeWidth="2" />
+                  {dot(140, 500)}
+                  {netLabel(146, 250, "VREF", "vref")}
+                  {sym(SourceSymbol, "Vref", 140, 380)}
+
+                  {/* Error amp PMOS load M3, M4 */}
+                  <path d="M 292 60 V 112 M 412 60 V 112" stroke={wire} strokeWidth="2" />
+                  {dot(292, 60)}
+                  {dot(412, 60)}
+                  {sym(MosSymbol, "M3", 280, 140, { pmos: true })}
+                  {sym(MosSymbol, "M4", 400, 140, { pmos: true })}
+                  {/* M3-M4 gate tie */}
+                  <path d="M 252 140 H 372 M 292 168 V 200 H 252 V 140" stroke={wire} strokeWidth="1.8" fill="none" />
+                  {dot(292, 200)}
+
+                  {/* Error amp NMOS pair M1, M2 */}
+                  <path d="M 292 168 V 232 M 412 168 V 232" stroke={wire} strokeWidth="2" />
+                  {sym(MosSymbol, "M1", 280, 260, { pmos: false })}
+                  {sym(MosSymbol, "M2", 400, 260, { pmos: false })}
+
+                  {/* Tail M5 */}
+                  <path d="M 292 288 V 320 H 412 V 288 M 352 320 V 352 M 352 408 V 500" stroke={wire} strokeWidth="2" fill="none" />
+                  {dot(352, 320)}
+                  {dot(352, 500)}
+                  {sym(MosSymbol, "M5", 340, 380, { pmos: false })}
+                  {/* M6-M5 bias gate tie */}
+                  <path d="M 210 335 H 312 V 380" stroke={wire} strokeWidth="1.8" fill="none" />
+                  {dot(210, 335)}
+
+                  {/* Mp pass device */}
+                  <path d="M 592 60 V 132" stroke={wire} strokeWidth="2" />
+                  {dot(592, 60)}
+                  {/* ea_out to Mp gate */}
+                  <path d="M 412 200 H 500 V 160 H 552" stroke={wire} strokeWidth="2" fill="none" />
+                  {dot(412, 200)}
+                  {sym(MosSymbol, "Mp", 580, 160, { pmos: true })}
+
+                  {/* VOUT rail */}
+                  <path d="M 592 188 V 220 H 940" stroke={wire} strokeWidth="2.5" fill="none" />
+                  {netLabel(610, 210, "VOUT", "out")}
+
+                  {/* Feedback divider Rfb1, Rfb2 */}
+                  <path d="M 720 220 V 262 M 720 318 V 392 M 720 448 V 500" stroke={wire} strokeWidth="2" />
+                  {dot(720, 220)}
+                  {dot(720, 355)}
+                  {dot(720, 500)}
+                  {sym(ResSymbol, "Rfb1", 720, 290)}
+                  {sym(ResSymbol, "Rfb2", 720, 420)}
+                  {netLabel(732, 350, "FB", "fb")}
+
+                  {/* FB wire back to M2 gate */}
+                  <path d="M 720 355 H 460 V 300 H 372 V 260" stroke={wire} strokeWidth="1.8" fill="none" />
+
+                  {/* Cout */}
+                  <path d="M 830 220 V 336 M 830 384 V 500" stroke={wire} strokeWidth="2" />
+                  {dot(830, 220)}
+                  {dot(830, 500)}
+                  {sym(CapSymbol, "Cout", 830, 360)}
+
+                  {/* Rload */}
+                  <path d="M 940 220 V 332 M 940 388 V 500" stroke={wire} strokeWidth="2" />
+                  {dot(940, 220)}
+                  {dot(940, 500)}
+                  {sym(ResSymbol, "Rload", 940, 360)}
+                </>
+              );
+            })()
+          ) : isRingOsc ? (
             <>
               {/* VDD & GND Rails */}
               <path

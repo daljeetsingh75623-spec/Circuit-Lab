@@ -16,6 +16,27 @@ LOCAL = (
 )
 MISSING = "SKY130A validation is blocked because the required PDK model library could not be found."
 RULES = "https://skywater-pdk.readthedocs.io/en/main/rules/device-details.html"
+SKY130A_MAX_SUPPLY_V = 1.95
+
+PDK_ALIASES = {
+    "sky130": ("SKY130A", False),
+    "sky130a": ("SKY130A", False),
+    "skywater130": ("SKY130A", False),
+    "skywater130nm": ("SKY130A", False),
+    "skywater130a": ("SKY130A", False),
+    "generic": (None, True),
+    "generic(approximate)": (None, True),
+    "genericapproximate": (None, True),
+    "genericlevel1": (None, True),
+}
+
+
+def resolve_pdk(raw: str | None) -> tuple[str | None, bool] | None:
+    """Map known PDK aliases to (pdk_id, is_generic). Returns None for unknown names."""
+    if raw is None or not str(raw).strip():
+        return (None, True)
+    key = re.sub(r"[\s_-]+", "", str(raw).strip().casefold())
+    return PDK_ALIASES.get(key)
 
 
 def paths():
@@ -298,10 +319,10 @@ def validate(s, graph, progress=lambda _: None, ensure_active=lambda: None):
             "Connectivity",
             "Map physical passives before layout.",
         )
-    ok = 0 < s["supply_V"] <= 1.95
+    ok = 0 < s["supply_V"] <= SKY130A_MAX_SUPPLY_V
     check(
         "Rail span",
-        "≤ 1.95 V for 01v8 VGS and VDS magnitude",
+        f"≤ {SKY130A_MAX_SUPPLY_V} V for 01v8 VGS and VDS magnitude",
         s["supply_V"],
         "PASS" if ok else "FAIL",
         RULES,

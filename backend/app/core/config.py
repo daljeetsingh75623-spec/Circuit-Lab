@@ -23,11 +23,9 @@ class Settings(BaseSettings):
     NGSPICE_BIN: str = ""
     SPICE_TIMEOUT_S: int = 60
 
-    LLM_PROVIDER: str = "groq"
     LLM_API_KEY: Optional[str] = None
-    GROQ_API_KEY: Optional[str] = None
-    LLM_BASE_URL: str = "https://api.groq.com/openai/v1"
-    LLM_MODEL: str = "openai/gpt-oss-120b"
+    LLM_BASE_URL: Optional[str] = None
+    LLM_MODEL: Optional[str] = None
     LLM_TIMEOUT_S: float = 20.0
     LLM_MAX_RETRIES: int = 1
 

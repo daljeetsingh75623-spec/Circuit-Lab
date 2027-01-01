@@ -33,7 +33,7 @@ def health_check() -> dict:
         "service": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "environment": settings.ENVIRONMENT,
-        "llm_provider": settings.LLM_PROVIDER,
+        "llm_provider": "openai-compatible" if get_llm_provider() else None,
         "llm_model": settings.LLM_MODEL,
         "llm_configured": get_llm_provider() is not None,
     }

@@ -256,7 +256,7 @@ def diagnostics(db: Session = database):
         kb_fingerprint=hashlib.sha256(
             json.dumps(kb, sort_keys=True).encode()
         ).hexdigest()[:16],
-        llm_provider=settings.LLM_PROVIDER,
+        llm_provider="openai-compatible" if provider else None,
         model=settings.LLM_MODEL,
         llm_configured=bool(provider and provider.is_configured()),
         embedding="None · deterministic ranking",

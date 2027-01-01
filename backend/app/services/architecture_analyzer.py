@@ -316,6 +316,91 @@ def _build_feasibility_checks(reqs: RequirementsAnalysisResult) -> list[Feasibil
     return checks
 
 
+def _build_opamp_decomposition(
+    reqs: RequirementsAnalysisResult,
+) -> tuple[
+    list[ArchitectureBlock],
+    list[SubCellDefinition],
+    list[BlockConnection],
+    list[SignalDefinition],
+]:
+    blocks = [
+        ArchitectureBlock(
+            id="blk_diff_pair",
+            name="Input Differential Pair",
+            role="Converts differential input voltage (VINP - VINN) into differential small-signal current with high common-mode rejection.",
+            inputs=["vin_p", "vin_n", "ibias_tail"],
+            outputs=["diff_p", "diff_n"],
+        ),
+        ArchitectureBlock(
+            id="blk_active_load",
+            name="Active Load / Current Mirror",
+            role="Converts differential pair current into a single-ended high-impedance first-stage output node.",
+            inputs=["diff_p", "diff_n", "vdd"],
+            outputs=["stage1_out"],
+        ),
+        ArchitectureBlock(
+            id="blk_second_stage",
+            name="Second Gain Stage",
+            role="Common-source gain stage providing additional open-loop voltage gain and rail-to-rail swing.",
+            inputs=["stage1_out", "ibias_s2"],
+            outputs=["stage2_out"],
+        ),
+        ArchitectureBlock(
+            id="blk_miller_comp",
+            name="Miller Compensation Network",
+            role="Pole-splitting RC network (Cc, Rz) across the second stage to ensure closed-loop phase margin and stability.",
+            inputs=["stage1_out", "stage2_out"],
+            outputs=["stage1_out", "stage2_out"],
+        ),
+        ArchitectureBlock(
+            id="blk_bias",
+            name="Bias Circuit",
+            role="Generates temperature- and supply-referenced bias currents for the differential pair tail and second/output stages.",
+            inputs=["vdd", "gnd"],
+            outputs=["ibias_tail", "ibias_s2", "ibias_out"],
+        ),
+        ArchitectureBlock(
+            id="blk_output_stage",
+            name="Output Stage",
+            role="Drives the capacitive/resistive load at VOUT with low output impedance and required slew rate.",
+            inputs=["stage2_out", "ibias_out"],
+            outputs=["vout"],
+        ),
+    ]
+    sub_cells = [
+        SubCellDefinition(
+            id=b.id,
+            name=b.name,
+            purpose=b.role,
+            inputs=b.inputs,
+            outputs=b.outputs,
+            electrical_constraints=[f"Supply: {reqs.supply_voltage or 'Unspecified'}"],
+        )
+        for b in blocks
+    ]
+    connections = [
+        BlockConnection(id="c1", source_block_id="blk_diff_pair", source_port="diff_p", destination_block_id="blk_active_load", destination_port="diff_p", signal_name="diff_p", signal_type="signal"),
+        BlockConnection(id="c2", source_block_id="blk_diff_pair", source_port="diff_n", destination_block_id="blk_active_load", destination_port="diff_n", signal_name="diff_n", signal_type="signal"),
+        BlockConnection(id="c3", source_block_id="blk_active_load", source_port="stage1_out", destination_block_id="blk_second_stage", destination_port="stage1_out", signal_name="stage1_out", signal_type="signal"),
+        BlockConnection(id="c4", source_block_id="blk_second_stage", source_port="stage2_out", destination_block_id="blk_miller_comp", destination_port="stage2_out", signal_name="stage2_out", signal_type="feedback"),
+        BlockConnection(id="c5", source_block_id="blk_miller_comp", source_port="stage1_out", destination_block_id="blk_second_stage", destination_port="stage1_out", signal_name="miller_fb", signal_type="feedback"),
+        BlockConnection(id="c6", source_block_id="blk_second_stage", source_port="stage2_out", destination_block_id="blk_output_stage", destination_port="stage2_out", signal_name="stage2_out", signal_type="signal"),
+        BlockConnection(id="c7", source_block_id="blk_bias", source_port="ibias_tail", destination_block_id="blk_diff_pair", destination_port="ibias_tail", signal_name="ibias_tail", signal_type="bias"),
+        BlockConnection(id="c8", source_block_id="blk_bias", source_port="ibias_s2", destination_block_id="blk_second_stage", destination_port="ibias_s2", signal_name="ibias_s2", signal_type="bias"),
+        BlockConnection(id="c9", source_block_id="blk_bias", source_port="ibias_out", destination_block_id="blk_output_stage", destination_port="ibias_out", signal_name="ibias_out", signal_type="bias"),
+    ]
+    signals = [
+        SignalDefinition(name="vin_p", signal_type="signal", direction="input"),
+        SignalDefinition(name="vin_n", signal_type="signal", direction="input"),
+        SignalDefinition(name="stage1_out", signal_type="signal", direction="internal"),
+        SignalDefinition(name="stage2_out", signal_type="signal", direction="internal"),
+        SignalDefinition(name="vout", signal_type="signal", direction="output"),
+        SignalDefinition(name="ibias_tail", signal_type="bias", direction="internal"),
+    ]
+    return blocks, sub_cells, connections, signals
+
+
 def generate_architecture(
     reqs: RequirementsAnalysisResult,
     use_llm: bool = True,
@@ -345,6 +430,8 @@ def generate_architecture(
 
     if "ctle" in ctype.lower():
         blocks, sub_cells, connections, signals = _build_ctle_decomposition(reqs)
+    elif "op" in ctype.lower() and "amp" in ctype.lower():
+        blocks, sub_cells, connections, signals = _build_opamp_decomposition(reqs)
     else:
         blocks, sub_cells, connections, signals = _build_generic_decomposition(reqs)
 

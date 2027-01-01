@@ -14,9 +14,10 @@ from sqlalchemy.orm import Session
 
 from app.models.conversation import Event, Run
 from app.models.design import Design
-from app.services import compatibility, specification
+from app.services import circuit_graph, compatibility, specification
 from app.services.circuit_graph import SKY, build, render
 from app.services.llm_provider import get_llm_provider
+from app.services.requirements_conversation import run_requirements_turn
 
 logger = logging.getLogger(__name__)
 POOL = ThreadPoolExecutor(max_workers=4)
@@ -30,6 +31,67 @@ OPS = [
     "Checking process and device models",
     "Generating connectivity and SPICE deck",
 ]
+
+
+def _parse_scaled(val, unit_map):
+    if val is None:
+        return None
+    if isinstance(val, (int, float)):
+        return float(val)
+    import re as _re
+
+    m = _re.search(r"(-?\d+(?:\.\d+)?)\s*([a-zA-Z]+)?", str(val).strip())
+    if not m:
+        return None
+    num = float(m.group(1))
+    u = (m.group(2) or "").lower()
+    return num * unit_map.get(u, 1.0)
+
+
+def spec_from_conversation(conv_reqs: dict) -> dict:
+    """Single source of truth: map conversation state requirements to spec/UI fields."""
+    v_map = {"mv": 1e-3, "v": 1.0}
+    a_map = {"na": 1e-9, "ua": 1e-6, "ma": 1e-3, "a": 1.0}
+    f_map = {"ff": 1e-15, "pf": 1e-12, "nf": 1e-9, "uf": 1e-6, "mf": 1e-3, "f": 1.0}
+    hz_map = {"hz": 1.0, "khz": 1e3, "mhz": 1e6, "ghz": 1e9}
+
+    ct_raw = str(conv_reqs.get("circuit_type") or "")
+    ct_low = ct_raw.lower()
+    ct_norm = "ctle" if "ctle" in ct_low else ("op-amp" if "op" in ct_low else ("LDO" if "ldo" in ct_low or "low-dropout" in ct_low else ct_raw))
+    pdk_raw = conv_reqs.get("pdk_name")
+    resolved = compatibility.resolve_pdk(pdk_raw) if pdk_raw else (None, True)
+    pdk_id, is_generic = resolved if resolved is not None else (None, False)
+
+    spec = {
+        "circuit_type": ct_norm,
+        "topology": "differential" if ("differential" in ct_low or conv_reqs.get("topology") == "differential") else None,
+        "pdk": pdk_id,
+        "generic": is_generic,
+        "pdk_name": pdk_raw or "generic_level1",
+        "pdk_choice": "generic" if is_generic else pdk_id,
+        "parameters": {},
+        "specifications": [],
+    }
+    field_map = [
+        ("supply_voltage", "supply_V", v_map, "V"),
+        ("output_voltage", "output_V", v_map, "V"),
+        ("dropout_voltage", "dropout_V", v_map, "V"),
+        ("load_current", "load_A", a_map, "A"),
+        ("load_capacitance", "load_F", f_map, "F"),
+        ("bandwidth_hz", "bandwidth_Hz", hz_map, "Hz"),
+    ]
+    for src_key, dst_key, umap, base_unit in field_map:
+        raw_val = conv_reqs.get(src_key)
+        parsed = _parse_scaled(raw_val, umap)
+        if parsed is not None:
+            spec[dst_key] = parsed
+            spec["specifications"].append({
+                "parameter": dst_key,
+                "entered": str(raw_val),
+                "normalized": f"{parsed:g} {base_unit}",
+                "source": "user",
+            })
+    return spec
 
 
 def now():
@@ -217,6 +279,52 @@ def submit(db, cid, text, key, target=None):
         old = latest(db, cid)
         if target and (not old or old.id != target):
             raise HTTPException(409, "A newer revision exists. Refresh this chat.")
+        action = intent(text)
+        if not old and action == "chat":
+            emit(db, d, old, "message", text, role="user", key=key, intent=action)
+            emit(
+                db,
+                d,
+                old,
+                "assistant_reply",
+                general(text) or "Ask a circuit design question or describe the circuit you want to design.",
+                role="assistant",
+            )
+            db.commit()
+            return history(db, d)
+        req_state = (d.requirements_json or {}).get("conversation_state") or {}
+        if not old or (old.data.get("stages") and old.data["stages"][0]["status"] != "COMPLETED"):
+            if action not in {"approve", "cancel", "retry", "resume"}:
+                emit(db, d, old, "message", text, role="user", key=key, intent=action)
+                chat_hist = [
+                    {"role": (e.data or {}).get("role", "user"), "text": e.message}
+                    for e in db.query(Event).filter_by(conversation_id=cid).order_by(Event.id.asc()).all()
+                    if e.message
+                ]
+                turn = run_requirements_turn(text, chat_hist, req_state)
+                merged_spec = spec_from_conversation(turn["state"]["requirements"])
+                d.requirements_json = {
+                    **(d.requirements_json or {}),
+                    **turn["state"]["requirements"],
+                    "conversation_state": turn["state"],
+                    "confirmed": turn["confirmed"],
+                    "confirmation_status": "confirmed" if turn["confirmed"] else "pending confirmation",
+                    "spec": merged_spec,
+                }
+                reply_text = turn["reply"]
+                ct_upfront = (turn["state"].get("requirements") or {}).get("circuit_type")
+                if ct_upfront and not circuit_graph.has_template(ct_upfront):
+                    note = f"Note: '{ct_upfront}' does not have a built-in connectivity template yet, so Architecture will require a matching reference design."
+                    if note not in reply_text:
+                        reply_text = f"{reply_text}\n\n{note}"
+                if not turn["confirmed"]:
+                    emit(db, d, old, "assistant_reply", reply_text, role="assistant")
+                    db.commit()
+                    return history(db, d)
+                emit(db, d, old, "assistant_reply", reply_text, role="assistant")
+                already_emitted_user_msg = True
+        else:
+            already_emitted_user_msg = False
         prior = old.data["spec"] if old else {}
         if not old and d.requirements_json:
             prior = specification.extract(d.requirements_json.get("raw_prompt") or "")
@@ -291,9 +399,118 @@ def submit(db, cid, text, key, target=None):
                     and event.data.get("type") == "workflow_started"
                 ):
                     prior = specification.extract(message["text"], prior)
-        spec = specification.extract(text, prior)
+        if (d.requirements_json or {}).get("confirmed") and (
+            locals().get("already_emitted_user_msg") or action in ("retry", "resume")
+        ):
+            import re as _re
+            from app.services.requirements_conversation import parse_voltage
+
+            conv_reqs = (d.requirements_json.get("conversation_state") or {}).get("requirements") or d.requirements_json
+            sources = (d.requirements_json.get("conversation_state") or {}).get("sources") or {}
+            ct_raw = str(conv_reqs.get("circuit_type") or "")
+            ct_norm = "ctle" if "ctle" in ct_raw.lower() else ("op-amp" if "op" in ct_raw.lower() else ct_raw.lower())
+            pdk_raw = conv_reqs.get("pdk_name")
+            resolved = compatibility.resolve_pdk(pdk_raw)
+            if resolved is None:
+                emit(
+                    db,
+                    d,
+                    old,
+                    "message",
+                    f"Unknown PDK '{pdk_raw}'. Which supported PDK would you like to use: SKY130A or generic?",
+                )
+                db.commit()
+                return history(db, d)
+            pdk_id, is_generic = resolved
+            spec = {
+                "circuit_type": ct_norm,
+                "topology": "differential" if ("differential" in ct_raw.lower() or conv_reqs.get("topology") == "differential") else None,
+                "pdk": pdk_id,
+                "generic": is_generic,
+                "pdk_name": pdk_raw or "generic_level1",
+                "pdk_choice": "generic" if is_generic else pdk_id,
+                "parameters": {},
+                "specifications": [],
+            }
+            v_sup = parse_voltage(conv_reqs.get("supply_voltage"))
+            if v_sup is not None:
+                spec["supply_V"] = v_sup
+                spec["specifications"].append({
+                    "parameter": "supply_V",
+                    "entered": str(conv_reqs.get("supply_voltage")),
+                    "normalized": f"{v_sup} V",
+                    "source": sources.get("supply_voltage", "user"),
+                })
+            if conv_reqs.get("low_freq_gain_db") is not None:
+                spec["low_freq_gain_dB"] = conv_reqs["low_freq_gain_db"]
+                spec["specifications"].append({
+                    "parameter": "low_freq_gain_dB",
+                    "entered": str(conv_reqs["low_freq_gain_db"]),
+                    "normalized": f"{conv_reqs['low_freq_gain_db']} dB",
+                    "source": sources.get("low_freq_gain_db", "user"),
+                })
+            if conv_reqs.get("min_peaking_db") is not None:
+                spec["min_peaking_dB"] = conv_reqs["min_peaking_db"]
+                spec["specifications"].append({
+                    "parameter": "min_peaking_dB",
+                    "entered": str(conv_reqs["min_peaking_db"]),
+                    "normalized": f"{conv_reqs['min_peaking_db']} dB",
+                    "source": sources.get("min_peaking_db", "user"),
+                })
+            if conv_reqs.get("peak_freq_range") is not None:
+                pfr = str(conv_reqs["peak_freq_range"])
+                nums = [float(x) for x in _re.findall(r"\d+(?:\.\d+)?", pfr)]
+                mult = 1e9 if "ghz" in pfr.lower() else (1e6 if "mhz" in pfr.lower() else 1.0)
+                if len(nums) >= 2:
+                    spec["peak_freq_min_Hz"] = nums[0] * mult
+                    spec["peak_freq_max_Hz"] = nums[1] * mult
+                    spec["specifications"].append({
+                        "parameter": "peak_freq_min_Hz",
+                        "entered": pfr,
+                        "normalized": f"{spec['peak_freq_min_Hz']:.3g} Hz",
+                        "source": sources.get("peak_freq_range", "user"),
+                    })
+                    spec["specifications"].append({
+                        "parameter": "peak_freq_max_Hz",
+                        "entered": pfr,
+                        "normalized": f"{spec['peak_freq_max_Hz']:.3g} Hz",
+                        "source": sources.get("peak_freq_range", "user"),
+                    })
+            handled = {"circuit_type", "topology", "pdk_name", "supply_voltage", "low_freq_gain_db", "min_peaking_db", "peak_freq_range"}
+            for k, v in conv_reqs.items():
+                if k not in handled and v not in (None, "", [], {}):
+                    spec[k] = v
+                    spec["specifications"].append({
+                        "parameter": k,
+                        "entered": str(v),
+                        "normalized": str(v),
+                        "source": sources.get(k, "user"),
+                    })
+            for row in spec["specifications"]:
+                spec["parameters"][row["parameter"]] = {
+                    "original": row["entered"],
+                    "entered": row["entered"],
+                    "normalized": row["normalized"],
+                    "source": row["source"],
+                }
+        else:
+            spec = specification.extract(text, prior)
+            unknown_pdk = spec.pop("unknown_pdk", None)
+            if unknown_pdk:
+                if not locals().get("already_emitted_user_msg"):
+                    emit(db, d, old, "message", text, role="user", key=key)
+                emit(
+                    db,
+                    d,
+                    old,
+                    "message",
+                    f"Unknown PDK '{unknown_pdk}'. Which supported PDK would you like to use: SKY130A or generic?",
+                )
+                db.commit()
+                return history(db, d)
         if old and action not in ("retry", "resume") and spec == prior:
-            emit(db, d, old, "message", text, role="user", key=key)
+            if not locals().get("already_emitted_user_msg"):
+                emit(db, d, old, "message", text, role="user", key=key)
             emit(
                 db,
                 d,
@@ -369,7 +586,16 @@ def submit(db, cid, text, key, target=None):
             },
         )
         db.add(run)
-        emit(db, d, run, "workflow_started", text, role="user", key=key, intent=action)
+        emit(
+            db,
+            d,
+            run,
+            "workflow_started",
+            None if locals().get("already_emitted_user_msg") else text,
+            role="user",
+            key=None if locals().get("already_emitted_user_msg") else key,
+            intent=action,
+        )
         emit(db, d, run, "stage_queued", stage=1)
         db.commit()
         POOL.submit(execute, db.get_bind(), rid)

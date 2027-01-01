@@ -114,13 +114,24 @@ class OpenAICompatibleProvider(LLMProvider):
 
 
 def get_llm_provider() -> Optional[LLMProvider]:
-    """Return the configured LLM provider (Groq or OpenAI-compatible), or None."""
-    api_key = settings.GROQ_API_KEY or settings.LLM_API_KEY
+    """Return the configured OpenAI-compatible LLM provider, or None if incomplete."""
+    missing = [
+        name
+        for name, val in (
+            ("LLM_API_KEY", settings.LLM_API_KEY),
+            ("LLM_BASE_URL", settings.LLM_BASE_URL),
+            ("LLM_MODEL", settings.LLM_MODEL),
+        )
+        if not val
+    ]
+    if missing:
+        logger.info("LLM provider not configured; missing: %s", ", ".join(missing))
+        return None
     provider = OpenAICompatibleProvider(
-        api_key=api_key,
+        api_key=settings.LLM_API_KEY,
         base_url=settings.LLM_BASE_URL,
         model=settings.LLM_MODEL,
-        provider_name=settings.LLM_PROVIDER,
+        provider_name="openai-compatible",
         timeout_s=settings.LLM_TIMEOUT_S,
         max_retries=settings.LLM_MAX_RETRIES,
     )

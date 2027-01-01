@@ -47,15 +47,20 @@ export function selectFourMetrics(spec = {}, architecture = {}, simResults = nul
   const measured = simResults?.metrics || {};
 
   const pick = (key, label, unit, op) => {
-    const rawTarget = targets[key] ?? params[key]?.original ?? params[key]?.value ?? null;
+    const rawTarget = targets[key] ?? params[key]?.original ?? params[key]?.value ?? spec[key] ?? null;
     const rawMeas = measured[key]?.value ?? measured[key] ?? null;
     const fmtMeas = formatEngineeringUnit(rawMeas, unit);
     const status = evaluateCompliance(rawMeas, rawTarget, op);
     const sym = op === "<=" ? "≤" : "≥";
-    const targetText =
-      rawTarget != null && rawTarget !== ""
-        ? `${sym} ${rawTarget}${String(rawTarget).includes(unit) || !unit ? "" : " " + unit}`
-        : "Target not set";
+    let targetText = "Target not set";
+    if (rawTarget != null && rawTarget !== "") {
+      if (typeof rawTarget === "number") {
+        const fmtT = formatEngineeringUnit(rawTarget, unit);
+        targetText = `${sym} ${fmtT.value}${fmtT.unit ? " " + fmtT.unit : ""}`;
+      } else {
+        targetText = `${sym} ${rawTarget}${String(rawTarget).includes(unit) || !unit ? "" : " " + unit}`;
+      }
+    }
 
     return {
       key,
@@ -67,6 +72,15 @@ export function selectFourMetrics(spec = {}, architecture = {}, simResults = nul
       status,
     };
   };
+
+  if (ct.includes("ldo") || ct.includes("low-dropout")) {
+    return [
+      pick("output_V", "Output voltage", "V", ">="),
+      pick("load_A", "Max load current", "A", ">="),
+      pick("dropout_V", "Dropout voltage", "V", "<="),
+      pick("load_F", "Output capacitor", "F", ">="),
+    ];
+  }
 
   if (ct.includes("op") || ct.includes("amp")) {
     return [

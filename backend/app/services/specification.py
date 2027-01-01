@@ -149,13 +149,20 @@ def extract(prompt, previous=None):
     if ref:
         put("reference", ref, ref)
     pdk = re.search(
-        r"\b(sky[ -]?130\w*|gpdk\d+|gf180\w*|tsmc\w+)\b|\b(?:target )?pdk\s*(?:is |to |[:=] *)?([a-z][\w-]*\d\w*)",
+        r"\b(sky[ -]?130\w*|skywater[ -]?130(?:\s*nm|a)?|gpdk\d+|gf180\w*|tsmc\w+)\b|\b(?:target )?pdk\s*(?:is |to |[:=] *)?([a-z][\w-]*(?:\s*\d+\w*)?)",
         low,
     )
     if pdk:
+        from app.services.compatibility import resolve_pdk
+
         name = pdk[1] or pdk[2]
-        put("pdk", "SKY130A" if re.fullmatch(r"sky[ -]?130a?", name) else name, pdk[0])
-        put("generic", False, pdk[0])
+        resolved = resolve_pdk(name)
+        if resolved is not None:
+            pdk_id, is_generic = resolved
+            put("pdk", pdk_id, pdk[0])
+            put("generic", is_generic, pdk[0])
+        else:
+            spec["unknown_pdk"] = name
     if re.search(r"\bgeneric (?:simulation|models?|mosfet|level)", low):
         put(
             "generic",
@@ -181,11 +188,12 @@ def extract(prompt, previous=None):
     seen = {}
     conflicts = dict(spec.get("conflicts", {}))
     labels = {
-        "supply_V": r"(?:power supply|supply(?: voltage)?|vdd)",
+        "supply_V": r"(?:power supply|supply(?: voltage)?|input(?: voltage)?(?!\s*(?:common|bias|cap))|vin|vdd)",
         "ground_V": r"(?:ground|vss|gnd)",
         "common_mode_V": r"(?:common[ -]mode(?:\s+voltage)?|vcm)",
         "input_V": r"(?:input(?: voltage)?|vin)",
-        "output_V": r"(?:output voltage|vout)",
+        "output_V": r"(?:output(?: voltage)?|vout)",
+        "load_A": r"(?:maximum\s+)?load\s+current",
         "reference_V": r"(?:reference voltage|vref)",
         "bias_V": r"(?:bias voltage|vbias)",
         "threshold_V": r"(?:mosfet threshold voltage)",
